@@ -32,6 +32,14 @@ function DashboardShellInner({
     setBranding(initialBranding);
   }, [initialBranding]);
 
+  if (user?.chatOnly) {
+    return (
+      <AuthGuard>
+        <div className="min-h-dvh bg-slate-100 dark:bg-slate-950">{children}</div>
+      </AuthGuard>
+    );
+  }
+
   return (
     <AppShell
       initialTheme={initialTheme}

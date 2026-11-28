@@ -99,7 +99,7 @@ function JoinContent() {
         setStatus("success");
         setMessage(`Welcome ${data.user.name} (${data.user.chatCode})! Opening Secure Chat…`);
         window.setTimeout(() => {
-          router.replace("/chat");
+          window.location.replace("/chat");
         }, 350);
       } catch {
         setStatus("error");

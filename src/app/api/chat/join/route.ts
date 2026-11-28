@@ -50,7 +50,7 @@ export async function GET(req: Request) {
         displayName: String(profile.display_name || "Staff"),
         chatCode: String(profile.chat_code || ""),
         role: String(profile.role || "Employee"),
-        chatOnly: Boolean(profile.chat_only),
+        chatOnly: true,
         requiresPin: Boolean(profile.access_pin_hash),
         lockToDevice: Boolean(profile.lock_to_device),
         lockedElsewhere,
@@ -135,13 +135,9 @@ export async function POST(req: Request) {
       }
     }
 
-    const displayRole: AccessRole =
-      profile.role === "Admin" || profile.role === "HR" || profile.role === "TL"
-        ? profile.role
-        : "Employee";
-    const chatOnly = Boolean(profile.chat_only);
-    // Defense in depth: chatOnly JWT NEVER carries privileged ERP Admin/HR/TL role
-    const jwtRole: AccessRole = chatOnly ? "Employee" : displayRole;
+    // Every user joining through a shared chat invite link is strictly isolated to Chat-Only UI (zero ERP/sidebar/menu panels)
+    const chatOnly = true;
+    const jwtRole: AccessRole = "Employee";
     const userId = String(profile.employee_id || profile.id);
     const email = String(profile.email || `${String(profile.chat_code).toLowerCase()}@staffchat.local`);
     const name = String(profile.display_name || "Staff");
@@ -161,7 +157,7 @@ export async function POST(req: Request) {
 
     await executeSql(
       `UPDATE chat_profiles
-       SET last_seen_at = ?, has_joined = 1, joined_at = COALESCE(joined_at, ?),
+       SET chat_only = 1, last_seen_at = ?, has_joined = 1, joined_at = COALESCE(joined_at, ?),
            pwa_installed = CASE WHEN ? = 1 THEN 1 ELSE pwa_installed END
        WHERE id = ?`,
       [now, now, body.pwaInstalled ? 1 : 0, chatProfileId],

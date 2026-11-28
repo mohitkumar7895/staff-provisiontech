@@ -18,8 +18,27 @@ export const ChatProfile = createMysqlModel({
     pwaInstalled: { type: "boolean", default: false },
     joinedAt: { type: "date", default: null },
     chatOnly: { type: "boolean", default: false },
+    contactMode: { type: "string", default: "all" },
+    canCreateGroup: { type: "boolean", default: true },
+    canUploadFiles: { type: "boolean", default: true },
+    tokenVersion: { type: "number", default: 1 },
+    lockToDevice: { type: "boolean", default: false },
+    boundDeviceHash: { type: "string", default: null },
+    accessPinHash: { type: "string", default: null },
     lastSeenAt: { type: "date", default: null },
     avatarColor: { type: "string", default: "#0891b2" },
+  },
+});
+
+export const ChatContactPermission = createMysqlModel({
+  name: "ChatContactPermission",
+  table: "chat_contact_permissions",
+  timestamps: false,
+  columns: {
+    ownerProfileId: { type: "string", ref: "ChatProfile", required: true },
+    targetProfileId: { type: "string", ref: "ChatProfile", required: true },
+    createdBy: { type: "string", default: "" },
+    createdAt: { type: "date", default: () => new Date() },
   },
 });
 

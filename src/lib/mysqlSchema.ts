@@ -1005,6 +1005,13 @@ export const MYSQL_TABLE_DDLS: string[] = [
     \`pwa_installed\` TINYINT(1) NOT NULL DEFAULT 0,
     \`joined_at\` DATETIME(3) NULL DEFAULT NULL,
     \`chat_only\` TINYINT(1) NOT NULL DEFAULT 0,
+    \`contact_mode\` VARCHAR(20) NOT NULL DEFAULT 'all',
+    \`can_create_group\` TINYINT(1) NOT NULL DEFAULT 1,
+    \`can_upload_files\` TINYINT(1) NOT NULL DEFAULT 1,
+    \`token_version\` INT NOT NULL DEFAULT 1,
+    \`lock_to_device\` TINYINT(1) NOT NULL DEFAULT 0,
+    \`bound_device_hash\` VARCHAR(128) NULL DEFAULT NULL,
+    \`access_pin_hash\` VARCHAR(255) NULL DEFAULT NULL,
     \`last_seen_at\` DATETIME(3) NULL DEFAULT NULL,
     \`avatar_color\` VARCHAR(32) NOT NULL DEFAULT '#0891b2',
     \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -1014,6 +1021,18 @@ export const MYSQL_TABLE_DDLS: string[] = [
     UNIQUE KEY \`uq_chat_profiles_token\` (\`invite_token\`),
     KEY \`idx_chat_profiles_employee\` (\`employee_id\`),
     KEY \`idx_chat_profiles_active\` (\`is_active\`)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+
+  `CREATE TABLE IF NOT EXISTS \`chat_contact_permissions\` (
+    \`id\` VARCHAR(64) NOT NULL,
+    \`owner_profile_id\` VARCHAR(64) NOT NULL,
+    \`target_profile_id\` VARCHAR(64) NOT NULL,
+    \`created_by\` VARCHAR(64) NOT NULL DEFAULT '',
+    \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (\`id\`),
+    UNIQUE KEY \`uq_chat_perm_pair\` (\`owner_profile_id\`, \`target_profile_id\`),
+    KEY \`idx_chat_perm_owner\` (\`owner_profile_id\`),
+    KEY \`idx_chat_perm_target\` (\`target_profile_id\`)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
 
   `CREATE TABLE IF NOT EXISTS \`chat_conversations\` (

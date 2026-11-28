@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import { getAuthFromCookies } from "@/lib/auth";
-import connectDB, { executeSql, generateId, queryRows } from "@/lib/mysql";
-import { ensureChatProfileForUser, makeDirectKey } from "@/lib/chat";
+import { executeSql, generateId, queryRows } from "@/lib/mysql";
+import {
+  canPairDirectChat,
+  ensureChatProfileForUser,
+  ensureChatSchema,
+  getContactPermissionMap,
+  makeDirectKey,
+  toPublicChatProfile,
+} from "@/lib/chat";
 import { handleApiError, jsonError } from "@/lib/apiResponse";
 
 export const dynamic = "force-dynamic";
@@ -11,9 +18,12 @@ export async function POST(req: Request) {
     const auth = await getAuthFromCookies();
     if (!auth) return jsonError("Unauthorized", 401);
 
-    await connectDB();
+    await ensureChatSchema();
     const me = await ensureChatProfileForUser(auth);
-    if (!me) return jsonError("Chat access disabled", 403);
+    if (!me) return jsonError("Chat access disabled or session revoked", 401);
+
+    const isPortalAdmin = auth.role === "Admin" && !auth.chatOnly;
+    const permMap = await getContactPermissionMap();
 
     const body = (await req.json()) as {
       type?: "direct" | "group";
@@ -37,11 +47,16 @@ export async function POST(req: Request) {
       if (!targetId) return jsonError("Select a colleague or enter valid Employee Chat ID", 400);
       if (targetId === me.id) return jsonError("Cannot start a chat with yourself", 400);
 
-      const targetRows = await queryRows<{ id: string }>(
-        "SELECT id FROM chat_profiles WHERE id = ? AND is_active = 1 LIMIT 1",
+      const targetRows = await queryRows<Record<string, unknown>>(
+        "SELECT * FROM chat_profiles WHERE id = ? AND is_active = 1 LIMIT 1",
         [targetId],
       );
       if (!targetRows.length) return jsonError("Employee chat profile not found or inactive", 404);
+
+      const target = toPublicChatProfile(targetRows[0]);
+      if (!isPortalAdmin && !canPairDirectChat(me, target, permMap)) {
+        return jsonError("Admin has restricted messaging with this person", 403);
+      }
 
       const directKey = makeDirectKey(me.id, targetId);
       const existing = await queryRows<{ id: string }>(
@@ -73,16 +88,33 @@ export async function POST(req: Request) {
       return NextResponse.json({ conversationId: convId, existing: false }, { status: 201 });
     }
 
-    // Group creation (Admin / HR / TL or any employee creating a team group)
+    // Group creation
+    if (!isPortalAdmin && !me.canCreateGroup) {
+      return jsonError("Admin has disabled group creation for your account", 403);
+    }
+
     const title = (body.title || "").trim();
     if (!title) return jsonError("Group title is required", 400);
 
-    const memberIds = Array.from(
-      new Set([me.id, ...(Array.isArray(body.participantIds) ? body.participantIds.map(String) : [])]),
-    ).filter(Boolean);
+    const requestedIds = Array.from(
+      new Set((Array.isArray(body.participantIds) ? body.participantIds : []).map(String)),
+    ).filter((pid) => pid && pid !== me.id);
 
+    let validatedPeers: string[] = requestedIds;
+    if (!isPortalAdmin && requestedIds.length > 0) {
+      const rows = await queryRows<Record<string, unknown>>(
+        `SELECT * FROM chat_profiles WHERE id IN (${requestedIds.map(() => "?").join(", ")}) AND is_active = 1`,
+        requestedIds,
+      );
+      validatedPeers = rows
+        .map(toPublicChatProfile)
+        .filter((peer) => canPairDirectChat(me, peer, permMap))
+        .map((peer) => peer.id);
+    }
+
+    const memberIds = Array.from(new Set([me.id, ...validatedPeers]));
     if (memberIds.length < 2) {
-      return jsonError("Select at least 1 other employee for a group", 400);
+      return jsonError("Select at least 1 allowed employee for a group", 400);
     }
 
     const convId = generateId();
@@ -110,12 +142,12 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   try {
     const auth = await getAuthFromCookies();
-    if (!auth) return jsonError("Unauthorized", 401);
+    if (!auth || auth.chatOnly) return jsonError("Forbidden", 403);
     if (auth.role !== "Admin" && auth.role !== "HR") {
       return jsonError("Only Admin/HR can manage conversation participants", 403);
     }
 
-    await connectDB();
+    await ensureChatSchema();
     const body = (await req.json()) as {
       conversationId?: string;
       action?: "add_member" | "remove_member" | "rename";
@@ -162,15 +194,15 @@ export async function PATCH(req: Request) {
 export async function DELETE(req: Request) {
   try {
     const auth = await getAuthFromCookies();
-    if (!auth || auth.role !== "Admin") {
-      return jsonError("Only Admin can delete conversations", 403);
+    if (!auth || auth.chatOnly || auth.role !== "Admin") {
+      return jsonError("Only Portal Admin can delete conversations", 403);
     }
 
     const url = new URL(req.url);
     const id = url.searchParams.get("id")?.trim();
     if (!id) return jsonError("Conversation id required", 400);
 
-    await connectDB();
+    await ensureChatSchema();
     await executeSql("DELETE FROM chat_messages WHERE conversation_id = ?", [id]);
     await executeSql("DELETE FROM chat_participants WHERE conversation_id = ?", [id]);
     await executeSql("DELETE FROM chat_conversations WHERE id = ?", [id]);

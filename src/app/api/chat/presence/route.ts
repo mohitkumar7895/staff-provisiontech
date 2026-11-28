@@ -13,7 +13,7 @@ export async function POST(req: Request) {
 
     await connectDB();
     const me = await ensureChatProfileForUser(auth);
-    if (!me) return jsonError("Chat disabled", 403);
+    if (!me) return jsonError("Chat disabled or session revoked", 401);
 
     const body = (await req.json().catch(() => ({}))) as { pwaInstalled?: boolean };
     const now = new Date();

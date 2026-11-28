@@ -7,6 +7,17 @@ export async function requireAuth(
   allowedRoles?: AccessRole[],
 ): Promise<{ user: AuthPayload } | { error: NextResponse }> {
   const cookieUser = await getAuthFromCookies();
+
+  // Strictly block chat-only accounts from calling any ERP / admin API
+  if (cookieUser?.chatOnly) {
+    return {
+      error: NextResponse.json(
+        { error: "Forbidden: Chat-only account cannot access ERP panel APIs" },
+        { status: 403 },
+      ),
+    };
+  }
+
   const user: AuthPayload = cookieUser || {
     userId: "guest-user",
     email: "guest@local.dev",

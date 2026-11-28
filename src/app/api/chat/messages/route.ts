@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { getAuthFromCookies } from "@/lib/auth";
-import connectDB, { executeSql, generateId, queryRows } from "@/lib/mysql";
-import { ensureChatProfileForUser } from "@/lib/chat";
+import { executeSql, generateId, queryRows } from "@/lib/mysql";
+import {
+  canPairDirectChat,
+  ensureChatProfileForUser,
+  ensureChatSchema,
+  getContactPermissionMap,
+  toPublicChatProfile,
+} from "@/lib/chat";
 import { handleApiError, jsonError } from "@/lib/apiResponse";
 
 export const dynamic = "force-dynamic";
@@ -11,9 +17,9 @@ export async function GET(req: Request) {
     const auth = await getAuthFromCookies();
     if (!auth) return jsonError("Unauthorized", 401);
 
-    await connectDB();
+    await ensureChatSchema();
     const me = await ensureChatProfileForUser(auth);
-    if (!me) return jsonError("Chat access disabled", 403);
+    if (!me) return jsonError("Chat access disabled or session revoked", 401);
 
     const url = new URL(req.url);
     const conversationId = url.searchParams.get("conversationId")?.trim();
@@ -24,8 +30,8 @@ export async function GET(req: Request) {
       [conversationId, me.id],
     );
 
-    const isAdmin = auth.role === "Admin";
-    if (!membership.length && !isAdmin) {
+    const isPortalAdmin = auth.role === "Admin" && !auth.chatOnly;
+    if (!membership.length && !isPortalAdmin) {
       return jsonError("Forbidden", 403);
     }
 
@@ -90,9 +96,9 @@ export async function POST(req: Request) {
     const auth = await getAuthFromCookies();
     if (!auth) return jsonError("Unauthorized", 401);
 
-    await connectDB();
+    await ensureChatSchema();
     const me = await ensureChatProfileForUser(auth);
-    if (!me) return jsonError("Chat access disabled", 403);
+    if (!me) return jsonError("Chat access disabled or session revoked", 401);
 
     const payload = (await req.json()) as {
       conversationId?: string;
@@ -110,17 +116,46 @@ export async function POST(req: Request) {
     if (!conversationId) return jsonError("conversationId required", 400);
     if (!bodyText && !attachmentUrl) return jsonError("Message cannot be empty", 400);
 
-    const membership = await queryRows<{ id: string }>(
-      "SELECT id FROM chat_participants WHERE conversation_id = ? AND profile_id = ? LIMIT 1",
-      [conversationId, me.id],
-    );
-    if (!membership.length && auth.role !== "Admin") {
+    const isPortalAdmin = auth.role === "Admin" && !auth.chatOnly;
+    if (attachmentUrl && !isPortalAdmin && !me.canUploadFiles) {
+      return jsonError("File sharing is disabled for your account", 403);
+    }
+
+    const [convRows, membership] = await Promise.all([
+      queryRows<{ id: string; type: string }>(
+        "SELECT id, type FROM chat_conversations WHERE id = ? LIMIT 1",
+        [conversationId],
+      ),
+      queryRows<{ id: string }>(
+        "SELECT id FROM chat_participants WHERE conversation_id = ? AND profile_id = ? LIMIT 1",
+        [conversationId, me.id],
+      ),
+    ]);
+
+    if (!convRows.length) return jsonError("Conversation not found", 404);
+    if (!membership.length && !isPortalAdmin) {
       return jsonError("You are not a participant of this chat", 403);
     }
 
-    // If Admin writes into a chat they were monitoring, add them as participant cleanly
+    // Re-verify contact allowlist rules on 1-on-1 messages so Admin restrictions apply instantaneously
+    if (!isPortalAdmin && convRows[0].type === "direct") {
+      const peerRows = await queryRows<Record<string, unknown>>(
+        `SELECT cp.* FROM chat_participants p
+         INNER JOIN chat_profiles cp ON cp.id = p.profile_id
+         WHERE p.conversation_id = ? AND p.profile_id != ? LIMIT 1`,
+        [conversationId, me.id],
+      );
+      if (peerRows.length > 0) {
+        const permMap = await getContactPermissionMap();
+        const peer = toPublicChatProfile(peerRows[0]);
+        if (!canPairDirectChat(me, peer, permMap)) {
+          return jsonError("Admin has restricted messaging with this person", 403);
+        }
+      }
+    }
+
     const now = new Date();
-    if (!membership.length && auth.role === "Admin") {
+    if (!membership.length && isPortalAdmin) {
       await executeSql(
         `INSERT IGNORE INTO chat_participants (id, conversation_id, profile_id, is_admin, last_read_at, joined_at, created_at, updated_at)
          VALUES (?, ?, ?, 1, ?, ?, ?, ?)`,
@@ -193,9 +228,9 @@ export async function DELETE(req: Request) {
     const auth = await getAuthFromCookies();
     if (!auth) return jsonError("Unauthorized", 401);
 
-    await connectDB();
+    await ensureChatSchema();
     const me = await ensureChatProfileForUser(auth);
-    if (!me) return jsonError("Chat access disabled", 403);
+    if (!me) return jsonError("Chat access disabled or session revoked", 401);
 
     const url = new URL(req.url);
     const id = url.searchParams.get("id")?.trim();
@@ -206,7 +241,8 @@ export async function DELETE(req: Request) {
       [id],
     );
     if (!rows.length) return jsonError("Message not found", 404);
-    if (rows[0].sender_id !== me.id && auth.role !== "Admin") {
+    const isPortalAdmin = auth.role === "Admin" && !auth.chatOnly;
+    if (rows[0].sender_id !== me.id && !isPortalAdmin) {
       return jsonError("Forbidden", 403);
     }
 

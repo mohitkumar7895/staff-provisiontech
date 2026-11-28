@@ -14,6 +14,8 @@ export type AuthPayload = {
   name?: string;
   sessionId?: string;
   chatOnly?: boolean;
+  chatProfileId?: string;
+  tokenVersion?: number;
 };
 
 function getSecret() {

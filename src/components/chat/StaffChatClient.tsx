@@ -9,6 +9,7 @@ import {
   Eye,
   FileText,
   Lock,
+  LogOut,
   Paperclip,
   Plus,
   Reply,
@@ -26,6 +27,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { AdminChatControlModal } from "@/components/chat/AdminChatControlModal";
 import { fetchJsonCached, getCachedJson, setCachedJson } from "@/lib/clientDataCache";
+import { clearSessionCache } from "@/lib/clientSession";
 import type { PublicChatProfile } from "@/lib/chat";
 
 type ChatConv = {
@@ -105,7 +107,8 @@ function playPopTone() {
 
 export function StaffChatClient() {
   const { user } = useAuth();
-  const isAdmin = user?.role === "Admin";
+  const isChatOnly = Boolean(user?.chatOnly);
+  const isAdmin = user?.role === "Admin" && !isChatOnly;
 
   const [scope, setScope] = useState<"mine" | "all">("mine");
   const bootstrapUrl = `/api/chat/bootstrap?scope=${scope}`;
@@ -143,6 +146,15 @@ export function StaffChatClient() {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const handleRevokedOrLogout = useCallback(async (mode: "loggedOut" | "revoked") => {
+    clearSessionCache();
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem("staffchat_device_token");
+    }
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    window.location.href = isChatOnly || mode === "revoked" ? `/chat/join?${mode}=1` : "/login";
+  }, [isChatOnly]);
+
   const loadBootstrap = useCallback(
     async (opts?: { force?: boolean; silent?: boolean }) => {
       const url = `/api/chat/bootstrap?scope=${scope}`;
@@ -161,14 +173,19 @@ export function StaffChatClient() {
         setConversations(data.conversations || []);
         setCachedJson(url, data);
       } catch (err) {
+        const msg = err instanceof Error ? err.message : "Could not load chat";
+        if (msg.toLowerCase().includes("revoked") || msg.toLowerCase().includes("disabled") || msg.toLowerCase().includes("unauthorized")) {
+          void handleRevokedOrLogout("revoked");
+          return;
+        }
         if (!opts?.silent) {
-          toast.error(err instanceof Error ? err.message : "Could not load chat");
+          toast.error(msg);
         }
       } finally {
         setLoading(false);
       }
     },
-    [scope, soundOn],
+    [handleRevokedOrLogout, scope, soundOn],
   );
 
   const loadMessages = useCallback(async (convId: string, silent = false) => {
@@ -423,8 +440,15 @@ export function StaffChatClient() {
     });
   }, [directory, me?.id, search]);
 
+  const canCreateGroup = isAdmin || (me?.canCreateGroup ?? true);
+  const canUploadFiles = isAdmin || (me?.canUploadFiles ?? true);
+
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] flex-col bg-slate-100 dark:bg-slate-950 lg:h-dvh">
+    <div
+      className={`flex flex-col bg-slate-100 dark:bg-slate-950 ${
+        isChatOnly ? "h-dvh" : "h-[calc(100dvh-3.5rem)] lg:h-dvh"
+      }`}
+    >
       <div className="mx-auto flex h-full w-full max-w-[1600px] overflow-hidden border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:my-3 lg:h-[calc(100dvh-1.5rem)] lg:rounded-3xl lg:border">
         {/* LEFT PANE — Conversations & Employee ID Directory */}
         <aside
@@ -454,7 +478,10 @@ export function StaffChatClient() {
                     ) : null}
                   </div>
                   <p className="flex items-center gap-1 truncate text-[11px] text-emerald-600 dark:text-emerald-400">
-                    <Lock className="size-3 shrink-0" /> Numbers hidden · ID-only chat
+                    <Lock className="size-3 shrink-0" />{" "}
+                    {me?.contactMode === "restricted"
+                      ? "Private Chat · Approved contacts"
+                      : "Numbers hidden · ID-only chat"}
                   </p>
                 </div>
               </div>
@@ -471,7 +498,10 @@ export function StaffChatClient() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowNewChat(true)}
+                  onClick={() => {
+                    setNewChatMode("direct");
+                    setShowNewChat(true);
+                  }}
                   className="rounded-xl bg-cyan-600 p-2 text-white shadow-sm hover:bg-cyan-500"
                   title="New chat or group"
                 >
@@ -485,6 +515,16 @@ export function StaffChatClient() {
                     title="Admin Controls & Invite Links"
                   >
                     <Shield className="size-4" />
+                  </button>
+                ) : null}
+                {isChatOnly ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleRevokedOrLogout("loggedOut")}
+                    className="rounded-xl border border-rose-200 bg-white p-2 text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:bg-slate-800 dark:text-rose-400"
+                    title="Logout from Secure Chat"
+                  >
+                    <LogOut className="size-4" />
                   </button>
                 ) : null}
               </div>
@@ -903,16 +943,6 @@ export function StaffChatClient() {
 
               {/* Message Composer */}
               <div className="flex items-center gap-1.5 border-t border-slate-200 bg-slate-50 px-2.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] dark:border-slate-800 dark:bg-slate-900 sm:gap-2 sm:px-3">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void handleFileUpload(f);
-                    e.target.value = "";
-                  }}
-                />
                 <button
                   type="button"
                   onClick={() => setShowEmoji((p) => !p)}
@@ -921,15 +951,29 @@ export function StaffChatClient() {
                 >
                   <Smile className="size-5" />
                 </button>
-                <button
-                  type="button"
-                  disabled={uploading}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="shrink-0 rounded-xl p-2 text-slate-500 hover:bg-slate-200/70 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800"
-                  title="Attach file or image"
-                >
-                  <Paperclip className="size-5" />
-                </button>
+                {canUploadFiles ? (
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleFileUpload(f);
+                        e.target.value = "";
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="shrink-0 rounded-xl p-2 text-slate-500 hover:bg-slate-200/70 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800"
+                      title="Attach file or image"
+                    >
+                      <Paperclip className="size-5" />
+                    </button>
+                  </>
+                ) : null}
 
                 <input
                   value={composer}
@@ -971,26 +1015,32 @@ export function StaffChatClient() {
             </div>
 
             <div className="p-4">
-              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setNewChatMode("direct")}
-                  className={`rounded-lg py-1.5 text-xs font-bold ${
-                    newChatMode === "direct" ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white" : "text-slate-500"
-                  }`}
-                >
-                  1-on-1 by Employee ID
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNewChatMode("group")}
-                  className={`rounded-lg py-1.5 text-xs font-bold ${
-                    newChatMode === "group" ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white" : "text-slate-500"
-                  }`}
-                >
-                  Create Group
-                </button>
-              </div>
+              {canCreateGroup ? (
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setNewChatMode("direct")}
+                    className={`rounded-lg py-1.5 text-xs font-bold ${
+                      newChatMode === "direct" ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white" : "text-slate-500"
+                    }`}
+                  >
+                    1-on-1 by Employee ID
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewChatMode("group")}
+                    className={`rounded-lg py-1.5 text-xs font-bold ${
+                      newChatMode === "group" ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white" : "text-slate-500"
+                    }`}
+                  >
+                    Create Group
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Select an Admin-approved contact to start a private chat:
+                </p>
+              )}
 
               {newChatMode === "group" ? (
                 <input

@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
 import { DashboardShell } from "@/components/DashboardShell";
+import { AuthProvider } from "@/components/AuthProvider";
+import { AuthGuard } from "@/components/AuthGuard";
 import { getCompanySettings } from "@/lib/companySettings";
 import { getAuthFromCookies } from "@/lib/auth";
 import type { SessionUser } from "@/lib/clientSession";
@@ -9,9 +11,8 @@ export default async function DashboardLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [cookieStore, branding, authPayload] = await Promise.all([
+  const [cookieStore, authPayload] = await Promise.all([
     cookies(),
-    getCompanySettings(),
     getAuthFromCookies(),
   ]);
   const themeCookie = cookieStore.get("ems-theme")?.value;
@@ -27,6 +28,19 @@ export default async function DashboardLayout({
         chatOnly: Boolean(authPayload.chatOnly),
       }
     : null;
+
+  // Chat-only users receive ONLY the isolated standalone chat app — zero ERP sidebar or panel branding.
+  if (initialUser?.chatOnly) {
+    return (
+      <AuthProvider initialUser={initialUser}>
+        <AuthGuard>
+          <div className="min-h-dvh bg-slate-100 dark:bg-slate-950">{children}</div>
+        </AuthGuard>
+      </AuthProvider>
+    );
+  }
+
+  const branding = await getCompanySettings();
 
   return (
     <DashboardShell initialTheme={initialTheme} initialBranding={branding} initialUser={initialUser}>

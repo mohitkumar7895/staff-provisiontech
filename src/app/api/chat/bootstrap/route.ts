@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { getAuthFromCookies } from "@/lib/auth";
-import connectDB, { queryRows } from "@/lib/mysql";
+import { queryRows } from "@/lib/mysql";
 import {
+  canPairDirectChat,
   ensureChatProfileForUser,
+  ensureChatSchema,
+  getContactPermissionMap,
   toPublicChatProfile,
   type PublicChatProfile,
 } from "@/lib/chat";
@@ -17,32 +20,43 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    await connectDB();
+    await ensureChatSchema();
     const me = await ensureChatProfileForUser(auth);
     if (!me) {
       return NextResponse.json(
-        { error: "Your chat access has been disabled by Admin." },
-        { status: 403 },
+        { error: "Your chat session has been disabled or revoked by Admin." },
+        { status: 401 },
       );
     }
 
+    const isPortalAdmin = auth.role === "Admin" && !auth.chatOnly;
     const url = new URL(req.url);
-    const scope = url.searchParams.get("scope") === "all" && auth.role === "Admin" ? "all" : "mine";
+    const scope = url.searchParams.get("scope") === "all" && isPortalAdmin ? "all" : "mine";
 
-    // Directory never includes mobile_number or email (strict privacy)
-    const dirRows = await queryRows<Record<string, unknown>>(
-      "SELECT id, chat_code, display_name, department, role, avatar_color, is_active, has_joined, pwa_installed, last_seen_at FROM chat_profiles WHERE is_active = 1 ORDER BY display_name ASC",
-    );
-    const directory: PublicChatProfile[] = dirRows.map(toPublicChatProfile);
-    const profileMap = new Map(directory.map((p) => [p.id, p]));
+    const [dirRows, allProfRows, permMap] = await Promise.all([
+      queryRows<Record<string, unknown>>(
+        `SELECT id, chat_code, display_name, department, role, avatar_color, is_active, has_joined,
+                pwa_installed, last_seen_at, chat_only, contact_mode, can_create_group, can_upload_files
+         FROM chat_profiles WHERE is_active = 1 ORDER BY display_name ASC`,
+      ),
+      queryRows<Record<string, unknown>>(
+        `SELECT id, chat_code, display_name, department, role, avatar_color, is_active, has_joined,
+                pwa_installed, last_seen_at, chat_only, contact_mode, can_create_group, can_upload_files
+         FROM chat_profiles`,
+      ),
+      getContactPermissionMap(),
+    ]);
 
-    // Include inactive profiles in lookup map for historical conversation titles
-    const allProfRows = await queryRows<Record<string, unknown>>(
-      "SELECT id, chat_code, display_name, department, role, avatar_color, is_active, has_joined, pwa_installed, last_seen_at FROM chat_profiles",
-    );
+    const allActivePublic: PublicChatProfile[] = dirRows.map(toPublicChatProfile);
+    // Directory only shows peers that Admin has allowed `me` to chat with (and vice-versa)
+    const directory: PublicChatProfile[] = isPortalAdmin
+      ? allActivePublic
+      : allActivePublic.filter((peer) => canPairDirectChat(me, peer, permMap));
+
+    const profileMap = new Map<string, PublicChatProfile>();
     for (const r of allProfRows) {
       const p = toPublicChatProfile(r);
-      if (!profileMap.has(p.id)) profileMap.set(p.id, p);
+      profileMap.set(p.id, p);
     }
 
     let convRows: Array<Record<string, unknown>>;
@@ -94,36 +108,46 @@ export async function GET(req: Request) {
       }
     }
 
-    const conversations = convRows.map((c) => {
-      const id = String(c.id);
-      const participants = participantsByConv.get(id) || [];
-      const peer = c.type === "direct" ? participants.find((p) => p.id !== me.id) || participants[0] || null : null;
-      const displayTitle =
-        c.type === "group"
-          ? String(c.title || "Group Chat")
-          : peer
-            ? peer.displayName
-            : participants.map((p) => p.displayName).join(" ↔ ") || "Direct Chat";
+    const conversations = convRows
+      .filter((c) => {
+        if (scope === "all" || isPortalAdmin) return true;
+        if (String(c.type || "direct") === "group") return true;
+        const participants = participantsByConv.get(String(c.id)) || [];
+        const peer = participants.find((p) => p.id !== me.id) || null;
+        if (!peer) return false;
+        return canPairDirectChat(me, peer, permMap);
+      })
+      .map((c) => {
+        const id = String(c.id);
+        const participants = participantsByConv.get(id) || [];
+        const peer = c.type === "direct" ? participants.find((p) => p.id !== me.id) || participants[0] || null : null;
+        const displayTitle =
+          c.type === "group"
+            ? String(c.title || "Group Chat")
+            : peer
+              ? peer.displayName
+              : participants.map((p) => p.displayName).join(" ↔ ") || "Direct Chat";
 
-      return {
-        id,
-        type: String(c.type || "direct"),
-        title: displayTitle,
-        peerCode: peer?.chatCode || "",
-        peerOnline: peer?.isOnline || false,
-        avatarColor: peer?.avatarColor || "#4f46e5",
-        participants,
-        lastMessageText: String(c.last_message_text || ""),
-        lastMessageAt: c.last_message_at
-          ? new Date(c.last_message_at as string | Date).toISOString()
-          : new Date(c.created_at as string | Date).toISOString(),
-        lastSenderId: c.last_sender_id ? String(c.last_sender_id) : null,
-        unreadCount: scope === "all" && !participants.some((p) => p.id === me.id)
-          ? 0
-          : Number(c.unread_count || 0),
-        isMember: participants.some((p) => p.id === me.id),
-      };
-    });
+        return {
+          id,
+          type: String(c.type || "direct"),
+          title: displayTitle,
+          peerCode: peer?.chatCode || "",
+          peerOnline: peer?.isOnline || false,
+          avatarColor: peer?.avatarColor || "#4f46e5",
+          participants,
+          lastMessageText: String(c.last_message_text || ""),
+          lastMessageAt: c.last_message_at
+            ? new Date(c.last_message_at as string | Date).toISOString()
+            : new Date(c.created_at as string | Date).toISOString(),
+          lastSenderId: c.last_sender_id ? String(c.last_sender_id) : null,
+          unreadCount:
+            scope === "all" && !participants.some((p) => p.id === me.id)
+              ? 0
+              : Number(c.unread_count || 0),
+          isMember: participants.some((p) => p.id === me.id),
+        };
+      });
 
     const unreadTotal = conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
 

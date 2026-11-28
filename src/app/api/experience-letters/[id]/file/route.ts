@@ -5,14 +5,26 @@ import { documentPdfToBuffer } from "@/lib/pdfBuffer";
 
 type RouteCtx = { params: Promise<{ id: string }> };
 
-export async function GET(_req: Request, ctx: RouteCtx) {
+export async function GET(req: Request, ctx: RouteCtx) {
   const { id } = await ctx.params;
   if (!isValidId(id)) {
     return new NextResponse("Not found", { status: 404 });
   }
 
+  const format = new URL(req.url).searchParams.get("format");
+
   try {
     await connectDB();
+    if (format === "json") {
+      const doc = await SavedExperienceLetter.findById(id)
+        .select("-pdfBuffer")
+        .lean();
+      if (!doc) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+      return NextResponse.json(doc);
+    }
+
     const doc = await SavedExperienceLetter.findById(id)
       .select("pdfBuffer employeeName refNo")
       .lean();
@@ -31,25 +43,5 @@ export async function GET(_req: Request, ctx: RouteCtx) {
     });
   } catch {
     return new NextResponse("Error", { status: 500 });
-  }
-}
-
-export async function GET_DATA(_req: Request, ctx: RouteCtx) {
-  const { id } = await ctx.params;
-  if (!isValidId(id)) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
-  try {
-    await connectDB();
-    const doc = await SavedExperienceLetter.findById(id)
-      .select("-pdfBuffer")
-      .lean();
-    if (!doc) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-    return NextResponse.json(doc);
-  } catch {
-    return NextResponse.json({ error: "Error" }, { status: 500 });
   }
 }

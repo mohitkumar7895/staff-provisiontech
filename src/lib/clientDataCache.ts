@@ -66,6 +66,7 @@ export function invalidateCachedUrl(prefix: string) {
 
 const ROUTE_PREFETCH_APIS: Record<string, string[]> = {
   "/dashboard": ["/api/dashboard/home", "/api/dashboard/stats"],
+  "/chat": ["/api/chat/bootstrap"],
   "/sales/dashboard": ["/api/sales/performance?scope=me", "/api/sales/performance?scope=team"],
   "/employee-dashboard": ["/api/tasks?page=1&limit=20&search=", "/api/auth/online-today"],
   "/tl-dashboard": ["/api/tl-dashboard"],

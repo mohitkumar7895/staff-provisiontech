@@ -13,14 +13,15 @@ export type AuthPayload = {
   role: AccessRole;
   name?: string;
   sessionId?: string;
+  chatOnly?: boolean;
 };
 
 function getSecret() {
   return JWT_SECRET;
 }
 
-export function signAuthToken(payload: AuthPayload): string {
-  return jwt.sign(payload, getSecret(), { expiresIn: TOKEN_TTL });
+export function signAuthToken(payload: AuthPayload, expiresIn: jwt.SignOptions["expiresIn"] = TOKEN_TTL): string {
+  return jwt.sign(payload, getSecret(), { expiresIn });
 }
 
 export function verifyAuthToken(token: string): AuthPayload | null {

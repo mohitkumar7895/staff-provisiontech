@@ -986,4 +986,85 @@ export const MYSQL_TABLE_DDLS: string[] = [
     PRIMARY KEY (\`id\`),
     KEY \`idx_task_histories_task\` (\`task_id\`)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+
+  // =========================================================================
+  // INTERNAL WHATSAPP-STYLE CHAT SYSTEM TABLES (4)
+  // =========================================================================
+  `CREATE TABLE IF NOT EXISTS \`chat_profiles\` (
+    \`id\` VARCHAR(64) NOT NULL,
+    \`employee_id\` VARCHAR(64) NULL,
+    \`chat_code\` VARCHAR(50) NOT NULL,
+    \`display_name\` VARCHAR(255) NOT NULL,
+    \`department\` VARCHAR(150) NOT NULL DEFAULT '',
+    \`role\` VARCHAR(50) NOT NULL DEFAULT 'Employee',
+    \`mobile_number\` VARCHAR(50) NOT NULL DEFAULT '',
+    \`email\` VARCHAR(191) NOT NULL DEFAULT '',
+    \`invite_token\` VARCHAR(128) NULL DEFAULT NULL,
+    \`is_active\` TINYINT(1) NOT NULL DEFAULT 1,
+    \`has_joined\` TINYINT(1) NOT NULL DEFAULT 0,
+    \`pwa_installed\` TINYINT(1) NOT NULL DEFAULT 0,
+    \`joined_at\` DATETIME(3) NULL DEFAULT NULL,
+    \`chat_only\` TINYINT(1) NOT NULL DEFAULT 0,
+    \`last_seen_at\` DATETIME(3) NULL DEFAULT NULL,
+    \`avatar_color\` VARCHAR(32) NOT NULL DEFAULT '#0891b2',
+    \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (\`id\`),
+    UNIQUE KEY \`uq_chat_profiles_code\` (\`chat_code\`),
+    UNIQUE KEY \`uq_chat_profiles_token\` (\`invite_token\`),
+    KEY \`idx_chat_profiles_employee\` (\`employee_id\`),
+    KEY \`idx_chat_profiles_active\` (\`is_active\`)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+
+  `CREATE TABLE IF NOT EXISTS \`chat_conversations\` (
+    \`id\` VARCHAR(64) NOT NULL,
+    \`type\` VARCHAR(20) NOT NULL DEFAULT 'direct',
+    \`title\` VARCHAR(255) NOT NULL DEFAULT '',
+    \`direct_key\` VARCHAR(150) NULL DEFAULT NULL,
+    \`created_by\` VARCHAR(64) NOT NULL,
+    \`last_message_text\` TEXT NULL,
+    \`last_message_at\` DATETIME(3) NULL DEFAULT NULL,
+    \`last_sender_id\` VARCHAR(64) NULL DEFAULT NULL,
+    \`is_archived\` TINYINT(1) NOT NULL DEFAULT 0,
+    \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (\`id\`),
+    UNIQUE KEY \`uq_chat_conversations_direct_key\` (\`direct_key\`),
+    KEY \`idx_chat_conversations_last_msg\` (\`last_message_at\`)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+
+  `CREATE TABLE IF NOT EXISTS \`chat_participants\` (
+    \`id\` VARCHAR(64) NOT NULL,
+    \`conversation_id\` VARCHAR(64) NOT NULL,
+    \`profile_id\` VARCHAR(64) NOT NULL,
+    \`is_admin\` TINYINT(1) NOT NULL DEFAULT 0,
+    \`last_read_at\` DATETIME(3) NULL DEFAULT NULL,
+    \`joined_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (\`id\`),
+    UNIQUE KEY \`uq_chat_participants_conv_prof\` (\`conversation_id\`, \`profile_id\`),
+    KEY \`idx_chat_participants_profile\` (\`profile_id\`)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+
+  `CREATE TABLE IF NOT EXISTS \`chat_messages\` (
+    \`id\` VARCHAR(64) NOT NULL,
+    \`conversation_id\` VARCHAR(64) NOT NULL,
+    \`sender_id\` VARCHAR(64) NOT NULL,
+    \`sender_name\` VARCHAR(255) NOT NULL,
+    \`sender_code\` VARCHAR(50) NOT NULL,
+    \`body\` TEXT NOT NULL,
+    \`attachment_url\` VARCHAR(500) NOT NULL DEFAULT '',
+    \`attachment_name\` VARCHAR(255) NOT NULL DEFAULT '',
+    \`attachment_mime\` VARCHAR(150) NOT NULL DEFAULT '',
+    \`reply_to_id\` VARCHAR(64) NULL DEFAULT NULL,
+    \`reply_preview\` VARCHAR(255) NOT NULL DEFAULT '',
+    \`deleted_at\` DATETIME(3) NULL DEFAULT NULL,
+    \`deleted_by\` VARCHAR(64) NULL DEFAULT NULL,
+    \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (\`id\`),
+    KEY \`idx_chat_messages_conv_created\` (\`conversation_id\`, \`created_at\`),
+    KEY \`idx_chat_messages_sender\` (\`sender_id\`)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
 ];

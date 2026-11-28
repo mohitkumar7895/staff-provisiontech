@@ -6,6 +6,7 @@ export type SessionUser = {
   role: AccessRole;
   name?: string;
   sessionId?: string;
+  chatOnly?: boolean;
 };
 
 type MeResponse = {

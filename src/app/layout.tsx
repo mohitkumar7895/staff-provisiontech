@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { cookies } from "next/headers";
 import { Toaster } from "react-hot-toast";
@@ -15,10 +15,22 @@ const geistMono = Geist_Mono({
   preload: false,
 });
 
+export const viewport: Viewport = {
+  themeColor: "#0891b2",
+  width: "device-width",
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
   title: "ProvisioningTech Control Center",
   description:
-    "Employee management and offer letter automation built with Next.js.",
+    "Employee management, WhatsApp-style StaffChat, and offer letter automation built with Next.js.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "StaffChat",
+  },
   icons: {
     icon: [{ url: "/logo.png", type: "image/png" }],
     shortcut: "/logo.png",

@@ -24,6 +24,7 @@ export default async function DashboardLayout({
         role: authPayload.role,
         name: authPayload.name,
         sessionId: authPayload.sessionId,
+        chatOnly: Boolean(authPayload.chatOnly),
       }
     : null;
 

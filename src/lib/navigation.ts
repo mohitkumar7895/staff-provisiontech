@@ -24,6 +24,7 @@ export const NAV_SECTIONS: NavSection[] = [
     roles: ["Admin", "HR", "TL", "Employee"],
     items: [
       { href: "/dashboard", label: "Dashboard", description: "Summary, analytics & service KPIs", kind: "Tool", roles: ["Admin", "HR", "TL"] },
+      { href: "/chat", label: "Team Chat", description: "WhatsApp-style staff chat by ID", kind: "Flow", roles: ["Admin", "HR", "TL", "Employee"] },
       { href: "/sales/dashboard", label: "Sales Dashboard", description: "Sales, payments & prize progress", kind: "Tool", roles: ["Admin", "HR", "TL", "Employee"] },
       { href: "/employee-dashboard", label: "My Tasks", description: "Assigned tasks & updates", kind: "Flow", roles: ["Employee"] },
       { href: "/tl-dashboard", label: "TL Dashboard", description: "My team, tasks & progress", kind: "Flow", roles: ["TL"] },

@@ -6,6 +6,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { clearSessionCache } from "@/lib/clientSession";
 import { prefetchRouteData } from "@/lib/clientDataCache";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import {
   getVisibleSections,
   isNavActive,
@@ -31,6 +32,7 @@ const kindClass: Record<NonNullable<NavItem["kind"]>, string> = {
 type Props = {
   initialTheme: "light" | "dark";
   userRole?: AccessRole;
+  chatOnly?: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
   companyName?: string;
@@ -140,13 +142,20 @@ function CollapsibleSection({
 export const AppSidebar = memo(function AppSidebar({
   initialTheme,
   userRole,
+  chatOnly,
   mobileOpen,
   onCloseMobile,
   companyName,
   companyLogo,
 }: Props) {
   const pathname = usePathname();
-  const sections = useMemo(() => getVisibleSections(userRole), [userRole]);
+  const sections = useMemo(() => {
+    const visible = getVisibleSections(userRole);
+    if (!chatOnly) return visible;
+    return visible
+      .map((s) => ({ ...s, items: s.items.filter((i) => i.href === "/chat") }))
+      .filter((s) => s.items.length > 0);
+  }, [chatOnly, userRole]);
 
   return (
     <>
@@ -206,12 +215,14 @@ export const AppSidebar = memo(function AppSidebar({
           ))}
         </nav>
 
-        <div className="space-y-3 border-t border-slate-200 p-4 dark:border-slate-800">
+        <div className="space-y-2.5 border-t border-slate-200 p-4 dark:border-slate-800">
+          <PwaInstallPrompt />
           <ThemeToggle initialTheme={initialTheme} />
           <button
             type="button"
             onClick={async () => {
               clearSessionCache();
+              window.localStorage.removeItem("staffchat_device_token");
               await fetch("/api/auth/logout", { method: "POST" });
               window.location.href = "/login";
             }}

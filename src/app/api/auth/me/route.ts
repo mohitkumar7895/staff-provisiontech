@@ -10,6 +10,7 @@ export async function GET() {
         role: cookieUser.role,
         name: cookieUser.name,
         sessionId: cookieUser.sessionId,
+        chatOnly: Boolean(cookieUser.chatOnly),
       }
     : null;
   return NextResponse.json(

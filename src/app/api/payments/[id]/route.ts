@@ -5,6 +5,7 @@ import { requireModuleAuth } from "@/lib/modules/apiHelpers";
 import { paymentSchema } from "@/lib/modules/schemas";
 import { logAudit, getClientIp } from "@/lib/audit";
 import { employeeOwnsClient } from "@/lib/modules/customerOwnership";
+import { syncPaymentToClient } from "@/lib/modules/customerSync";
 import MarketingPayment from "@/models/modules/MarketingPayment";
 
 export async function PATCH(request: Request, ctx: RouteContext<"/api/payments/[id]">) {
@@ -57,6 +58,8 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/payments/[
     ).lean();
     if (!item) return jsonError("Not found", 404);
 
+    await syncPaymentToClient(String(item.clientId), auth.user.userId);
+
     await logAudit({
       userId: auth.user.userId,
       userEmail: auth.user.email,
@@ -95,6 +98,8 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/payments/
       { deletedAt: new Date(), deletedBy: auth.user.userId, isActive: false },
       { new: true },
     );
+
+    await syncPaymentToClient(String(existing.clientId), auth.user.userId);
 
     await logAudit({
       userId: auth.user.userId,

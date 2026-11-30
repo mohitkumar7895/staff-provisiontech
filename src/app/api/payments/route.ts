@@ -16,6 +16,7 @@ import {
   employeeOwnsClient,
   getEmployeeClientIds,
 } from "@/lib/modules/customerOwnership";
+import { syncPaymentToClient } from "@/lib/modules/customerSync";
 import Client from "@/models/Client";
 import Project from "@/models/modules/Project";
 import MarketingPayment, { PaymentHistory } from "@/models/modules/MarketingPayment";
@@ -111,7 +112,9 @@ export async function POST(request: Request) {
   if ("error" in auth) return auth.error;
   try {
     const parsed = paymentSchema.safeParse(await request.json());
-    if (!parsed.success) return jsonError("Invalid payment data", 400);
+    if (!parsed.success) {
+      return jsonError(parsed.error.issues[0]?.message || "Invalid payment data", 400);
+    }
     await connectDB();
 
     if (auth.user.role === "Employee") {
@@ -129,6 +132,7 @@ export async function POST(request: Request) {
     const dueAmount = calcDue(parsed.data.totalAmount, paid, discount);
     const item = await MarketingPayment.create({
       ...parsed.data,
+      projectId: parsed.data.projectId || null,
       paidAmount: paid,
       discount,
       dueAmount,
@@ -146,6 +150,8 @@ export async function POST(request: Request) {
         recordedBy: auth.user.userId,
       });
     }
+
+    await syncPaymentToClient(parsed.data.clientId, auth.user.userId);
 
     if (dueAmount > 0) {
       await createNotification({
@@ -207,6 +213,7 @@ export async function PUT(request: Request) {
     payment.status = calcStatus(payment.totalAmount, payment.paidAmount, payment.discount);
     payment.updatedBy = auth.user.userId;
     await payment.save();
+    await syncPaymentToClient(String(payment.clientId), auth.user.userId);
     return NextResponse.json({ item: { ...payment.toObject(), _id: String(payment._id) } });
   } catch (error) {
     return handleApiError(error);

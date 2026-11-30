@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 
@@ -99,13 +98,6 @@ export default function EmployeeLoginPage() {
               {loading ? "Signing in..." : "Open My Dashboard"}
             </button>
           </form>
-
-          <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50/80 p-3 text-center text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300">
-            Admin / HR ho?{" "}
-            <Link href="/login" className="font-bold text-cyan-700 underline underline-offset-2 dark:text-cyan-300">
-              Yahan click karke Email Login (/login) kholein
-            </Link>
-          </div>
         </div>
       </div>
     </div>

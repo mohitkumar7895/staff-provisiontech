@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Eye, Pencil, Plus, Trash2, UserRound } from "lucide-react";
 import toast from "react-hot-toast";
+import { useAuth } from "@/components/AuthProvider";
 import { IClient, ClientStatus } from "@/types/client";
 import { ClientFormModal } from "./ClientFormModal";
 import { TableSkeleton } from "@/components/SkeletonLoader";
@@ -20,6 +21,13 @@ type CustomerRow = {
   address?: string;
   status: ClientStatus;
   companyName?: string;
+  domainName?: string;
+  domainStatus?: string;
+  websitePlan?: string;
+  working?: string;
+  totalAmount?: number;
+  receivedAmount?: number;
+  dueAmount?: number;
   customerNotes?: string;
   assignedStaffId?: string;
   assignedStaffName?: string;
@@ -36,6 +44,8 @@ const STATUS_CLASS: Record<ClientStatus, string> = {
 };
 
 export default function ClientManagementClient() {
+  const { user } = useAuth();
+  const isEmployee = user?.role === "Employee";
   const [items, setItems] = useState<CustomerRow[]>([]);
   const [stats, setStats] = useState<Stats>({ total: 0, live: 0, inProgress: 0, pending: 0 });
   const [loading, setLoading] = useState(true);
@@ -70,8 +80,10 @@ export default function ClientManagementClient() {
       search: debouncedSearch,
     });
     if (statusFilter !== "All") params.set("status", statusFilter);
-    if (staffFilter === "unassigned") params.set("staffId", "unassigned");
-    else if (staffFilter !== "All") params.set("staffId", staffFilter);
+    if (!isEmployee) {
+      if (staffFilter === "unassigned") params.set("staffId", "unassigned");
+      else if (staffFilter !== "All") params.set("staffId", staffFilter);
+    }
 
     const requestUrl = `/api/clients?${params}`;
     const cached = opts?.force ? undefined : getCachedJson<ClientListPayload>(requestUrl, 120_000);
@@ -112,13 +124,14 @@ export default function ClientManagementClient() {
   }, [page, debouncedSearch, statusFilter, staffFilter]);
 
   useEffect(() => {
+    if (isEmployee) return;
     fetchJsonCached<{ items?: { _id: string; employeeName: string }[] }>("/api/employees?lite=1&limit=200")
       .then((data) => {
         const list = data.items || [];
         setStaffOptions(list.map((e) => ({ id: e._id, name: e.employeeName })));
       })
       .catch(() => setStaffOptions([]));
-  }, []);
+  }, [isEmployee]);
 
   useEffect(() => {
     setPage(1);
@@ -139,6 +152,7 @@ export default function ClientManagementClient() {
       if (!res.ok) throw new Error("Delete failed");
       toast.success("Customer deleted");
       invalidateCachedUrl("/api/clients");
+      invalidateCachedUrl("/api/sales/performance");
       load({ silent: true, force: true });
     } catch {
       setItems(prevItems);
@@ -161,7 +175,11 @@ export default function ClientManagementClient() {
   const handleSaved = () => {
     setIsModalOpen(false);
     setEditingClient(null);
+    setViewClient(null);
     invalidateCachedUrl("/api/clients");
+    invalidateCachedUrl("/api/payments");
+    invalidateCachedUrl("/api/domains");
+    invalidateCachedUrl("/api/sales/performance");
     load({ silent: true, force: true });
   };
 
@@ -193,15 +211,17 @@ export default function ClientManagementClient() {
             <option value="Completed (Live)">Live</option>
             <option value="Expired / Not Working">Expired</option>
           </select>
-          <select className={`${formSelect} sm:max-w-[220px]`} value={staffFilter} onChange={(e) => setStaffFilter(e.target.value)}>
-            <option value="All">All staff</option>
-            <option value="unassigned">Not Assigned</option>
-            {staffOptions.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}&apos;s customers
-              </option>
-            ))}
-          </select>
+          {!isEmployee ? (
+            <select className={`${formSelect} sm:max-w-[220px]`} value={staffFilter} onChange={(e) => setStaffFilter(e.target.value)}>
+              <option value="All">All staff</option>
+              <option value="unassigned">Not Assigned</option>
+              {staffOptions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}&apos;s customers
+                </option>
+              ))}
+            </select>
+          ) : null}
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={() => { invalidateCachedUrl("/api/clients"); load({ silent: true, force: true }); }} className={btnSecondary} disabled={refreshing}>
@@ -223,13 +243,13 @@ export default function ClientManagementClient() {
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-left text-sm">
+          <table className="w-full min-w-[980px] text-left text-sm">
             <thead className="border-b border-slate-100 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-slate-950/50">
               <tr>
-                <th className="px-4 py-3">Customer</th>
-                <th className="px-4 py-3">Contact</th>
-                <th className="px-4 py-3">Assigned Staff</th>
-                <th className="px-4 py-3">Location</th>
+                <th className="px-4 py-3">Name &amp; Contact</th>
+                <th className="px-4 py-3">Domain &amp; Website Plan</th>
+                <th className="px-4 py-3">Working</th>
+                <th className="px-4 py-3">Total / Received / Due</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
@@ -242,23 +262,47 @@ export default function ClientManagementClient() {
                   </td>
                 </tr>
               ) : (
-                items.map((row) => (
+                items.map((row) => {
+                  const totalAmt = Number(row.totalAmount || 0);
+                  const recAmt = Number(row.receivedAmount || 0);
+                  const dueAmt = Number(row.dueAmount ?? Math.max(0, totalAmt - recAmt));
+                  return (
                   <tr key={row._id} className="hover:bg-slate-50/80 dark:hover:bg-slate-950/40">
                     <td className="px-4 py-3">
                       <p className="font-semibold text-slate-900 dark:text-white">{row.name}</p>
+                      <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{row.mobileNumber}</p>
                       {row.companyName ? (
-                        <p className="text-xs text-slate-500">{row.companyName}</p>
+                        <p className="text-[11px] text-slate-400">{row.companyName}</p>
                       ) : null}
                     </td>
                     <td className="px-4 py-3">
-                      <p className="font-medium">{row.mobileNumber}</p>
-                      {row.email ? <p className="text-xs text-slate-500">{row.email}</p> : null}
+                      <p className="font-medium text-slate-800 dark:text-slate-200">
+                        {row.domainName || "—"}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {[row.domainStatus, row.websitePlan].filter(Boolean).join(" · ") || "—"}
+                      </p>
                     </td>
                     <td className="px-4 py-3">
-                      <AssignedStaffBadge name={row.assignedStaffName} />
+                      <p className="text-xs font-medium text-cyan-700 dark:text-cyan-400">
+                        {row.working || "—"}
+                      </p>
+                      {!isEmployee && row.assignedStaffName ? (
+                        <div className="mt-1">
+                          <AssignedStaffBadge name={row.assignedStaffName} />
+                        </div>
+                      ) : null}
                     </td>
-                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
-                      {[row.city, row.state].filter(Boolean).join(", ") || "—"}
+                    <td className="px-4 py-3 text-xs">
+                      <p className="font-bold text-slate-900 dark:text-white">
+                        Total: ₹{totalAmt.toLocaleString("en-IN")}
+                      </p>
+                      <p className="text-emerald-600 dark:text-emerald-400">
+                        Recv: ₹{recAmt.toLocaleString("en-IN")}
+                      </p>
+                      <p className={dueAmt > 0 ? "font-semibold text-amber-600 dark:text-amber-400" : "text-slate-400"}>
+                        Due: ₹{dueAmt.toLocaleString("en-IN")}
+                      </p>
                     </td>
                     <td className="px-4 py-3">
                       <span className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${STATUS_CLASS[row.status]}`}>
@@ -279,7 +323,8 @@ export default function ClientManagementClient() {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -397,10 +442,20 @@ function CustomerViewModal({
   onClose: () => void;
   onEdit: () => void;
 }) {
+  const totalAmt = Number(client.totalAmount || 0);
+  const recAmt = Number(client.receivedAmount || 0);
+  const dueAmt = Number(client.dueAmount ?? Math.max(0, totalAmt - recAmt));
   const rows: [string, string][] = [
-    ["Customer Name", client.name],
+    ["Name", client.name],
+    ["Contact Number", client.mobileNumber],
+    ["Domain Name", client.domainName || "—"],
+    ["Domain", client.domainStatus || "—"],
+    ["Website Plan", client.websitePlan || "—"],
+    ["Working", client.working || "—"],
+    ["Total Amount", `₹${totalAmt.toLocaleString("en-IN")}`],
+    ["Received", `₹${recAmt.toLocaleString("en-IN")}`],
+    ["Due", `₹${dueAmt.toLocaleString("en-IN")}`],
     ["Company", client.companyName || "—"],
-    ["Mobile", client.mobileNumber],
     ["Email", client.email || "—"],
     ["City", client.city || "—"],
     ["State", client.state || "—"],

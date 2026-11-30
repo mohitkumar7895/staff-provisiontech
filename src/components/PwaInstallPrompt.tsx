@@ -136,16 +136,16 @@ export function PwaInstallPrompt({ compact = false }: { compact?: boolean }) {
             <div className="mt-4 space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
               {isIos ? (
                 <>
-                  <p>1. Safari me neeche <strong>Share (↑)</strong> icon par tap karein.</p>
-                  <p>2. <strong>&quot;Add to Home Screen&quot;</strong> select karein.</p>
-                  <p>3. Top right par <strong>Add</strong> dabate hi app install ho jayega.</p>
+                  <p>1. Tap the <strong>Share (↑)</strong> icon at the bottom of Safari.</p>
+                  <p>2. Select <strong>&quot;Add to Home Screen&quot;</strong>.</p>
+                  <p>3. Tap <strong>Add</strong> in the top right to install the app.</p>
                 </>
               ) : (
                 <>
-                  <p>1. Chrome / Edge browser ke top-right <strong>⋮ Menu</strong> par tap karein.</p>
-                  <p>2. <strong>&quot;Install app&quot;</strong> ya <strong>&quot;Add to Home screen&quot;</strong> select karein.</p>
+                  <p>1. Open the <strong>⋮ Menu</strong> in the top-right corner of Chrome / Edge.</p>
+                  <p>2. Select <strong>&quot;Install app&quot;</strong> or <strong>&quot;Add to Home screen&quot;</strong>.</p>
                   <p className="text-[11px] text-slate-400">
-                    Note: Production HTTPS ya <code>localhost</code> par 1-tap browser install prompt automatic aata hai.
+                    Note: A one-tap install prompt appears automatically on HTTPS production or <code>localhost</code>.
                   </p>
                 </>
               )}

@@ -205,7 +205,7 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
     e.preventDefault();
     const entries = parseBulkEntries(bulkText);
     if (entries.length === 0) {
-      return toast.error("Paste kam se kam 1 employee naam (har line par ek naam)");
+      return toast.error("Paste at least 1 employee name (one name per line)");
     }
     setBulkSaving(true);
     try {
@@ -568,7 +568,7 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
     const digits = (p.mobileNumber || "").replace(/\D/g, "");
     const phone = digits.length === 10 ? `91${digits}` : digits;
     const text = encodeURIComponent(
-      `Hi ${p.displayName}, aapka private StaffChat ID *${p.chatCode}* ready hai.\nIs link par click karke sirf chat app kholein aur install karein:\n${link}\n(Aapka number kisi ko nahi dikhega.)`,
+      `Hi ${p.displayName}, your private StaffChat ID *${p.chatCode}* is ready.\nClick this link to open the chat app and install it on your device:\n${link}\n(Your phone number remains completely private.)`,
     );
     window.open(phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`, "_blank");
   };
@@ -636,7 +636,7 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
                 Admin Secure Chat Hub (50+ Staff Ready)
               </h2>
               <p className="hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
-                Ek click me 50 employees add/sync karein, team-wise connect karein, aur CSV/Copy All se sabko links bhejein.
+                Add or sync 50+ employees in one click, connect teams cleanly, and export/copy all invite links at once.
               </p>
             </div>
           </div>
@@ -776,10 +776,10 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-bold text-slate-900 dark:text-white">
-                    ⚡ Ek Sath 50 Employees Add &amp; Connect Karein
+                    ⚡ Bulk Add &amp; Connect Employees (50+)
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Har line par ek naam likhein (optional: <code>Name, Mobile, Dept, Role</code>) — sabko auto Chat-Only ID &amp; link mil jayega.
+                    Enter one name per line (optional: <code>Name, Mobile, Dept, Role</code>) — Chat-Only IDs and links are generated automatically.
                   </p>
                 </div>
                 <span className="rounded-full bg-emerald-600/15 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
@@ -828,7 +828,7 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
                   {/* Connection Preset for all 50 */}
                   <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-950">
                     <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      Ye Sab Kisse Connect Rahenge?
+                      Who Can These Users Chat With?
                     </p>
                     <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
                       <button
@@ -841,7 +841,7 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
                         }`}
                       >
                         <div>🤝 Team Only Mesh</div>
-                        <div className="mt-0.5 font-normal opacity-80">Apas me + Leaders se baat</div>
+                        <div className="mt-0.5 font-normal opacity-80">Chat within team + Leaders</div>
                       </button>
                       <button
                         type="button"
@@ -853,7 +853,7 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
                         }`}
                       >
                         <div>🎯 Leaders / Admin Only</div>
-                        <div className="mt-0.5 font-normal opacity-80">Sirf Admin/TL se, apas me nahi</div>
+                        <div className="mt-0.5 font-normal opacity-80">Admin/TL only, no peer chat</div>
                       </button>
                       <button
                         type="button"
@@ -865,7 +865,7 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
                         }`}
                       >
                         <div>🌐 Everyone</div>
-                        <div className="mt-0.5 font-normal opacity-80">Sabse open company chat</div>
+                        <div className="mt-0.5 font-normal opacity-80">Open company-wide chat</div>
                       </button>
                     </div>
 
@@ -934,7 +934,7 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
               {lastBatchProfiles.length > 0 ? (
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-emerald-100/80 p-3 dark:border-emerald-800 dark:bg-emerald-950/50">
                   <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-                    ✅ {lastBatchProfiles.length} Secure Chat IDs Ready! Sabke links ek saath copy ya CSV download karein:
+                    ✅ {lastBatchProfiles.length} Secure Chat IDs Ready! Copy all links or download CSV:
                   </p>
                   <div className="flex gap-2">
                     <button
@@ -1073,7 +1073,7 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      Yeh Insaan Kisse Baat Kar Sakta Hai?
+                      Allowed Contacts
                     </p>
                     <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
                       <button
@@ -1597,8 +1597,8 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
             <div className="mt-4 space-y-3 text-xs">
               <p className="text-slate-600 dark:text-slate-300">
                 {bulkLeaderModal === "team_mesh"
-                  ? "Checked sabhi employees apas me aur neeche select kiye Leaders/Admin se chat kar payenge (outsiders se block)."
-                  : "Checked employees sirf neeche select kiye Leaders/Admin se hi baat kar payenge — ek dusre se message nahi kar payenge."}
+                  ? "Selected employees will be able to chat with each other and the selected Leaders/Admin below (blocked from outsiders)."
+                  : "Selected employees will only be able to chat with the selected Leaders/Admin below (peer-to-peer messaging disabled)."}
               </p>
 
               {bulkLeaderModal === "team_mesh" ? (
@@ -1681,7 +1681,7 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
                     onChange={(e) => setEditChatOnly(e.target.checked)}
                     className="size-4 rounded"
                   />
-                  Chat-Only Mode (Sirf chat dikhega — ERP panel 100% block)
+                  Chat-Only Mode (Chat app only — ERP panel completely blocked)
                 </label>
                 <label className="flex cursor-pointer items-center gap-2 font-semibold text-slate-800 dark:text-slate-200">
                   <input
@@ -1715,7 +1715,7 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
               <div className="space-y-2 rounded-2xl border border-slate-200 p-3.5 dark:border-slate-800">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-bold uppercase tracking-wider text-slate-500">
-                    Yeh Insaan Kisse Baat Kar Sakta Hai?
+                    Allowed Contacts
                   </p>
                   <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
                     <button

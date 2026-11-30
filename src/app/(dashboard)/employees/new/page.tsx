@@ -44,7 +44,7 @@ export default function NewEmployeePage() {
           </p>
           <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">Add Employee</h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-            Fill professional profile, account details, and required documents.
+            Enter employee name and mobile number — all other fields and documents are optional.
           </p>
         </header>
         <EmployeeForm mode="create" loading={loading} onSubmit={onSubmit} />

@@ -16,16 +16,23 @@ export const paginationSchema = z.object({
 });
 
 export const leadCreateSchema = z.object({
-  name: z.string().trim().min(1),
-  email: z.string().trim().email().optional().or(z.literal("")),
-  phone: z.string().trim().min(1),
+  name: z.string().trim().min(1, "Name is required"),
+  email: z.string().trim().optional().or(z.literal("")),
+  phone: z.string().trim().min(1, "Contact number is required"),
   company: z.string().trim().optional(),
   source: z.string().optional(),
   status: z.string().optional(),
   assignedTo: z.string().optional(),
   assignedToName: z.string().optional(),
   notes: z.string().optional(),
+  domainName: z.string().trim().optional(),
+  domainStatus: z.string().trim().optional(),
+  websitePlan: z.string().trim().optional(),
+  workingDetails: z.string().trim().optional(),
   expectedValue: z.coerce.number().optional(),
+  totalAmount: z.coerce.number().optional(),
+  receivedAmount: z.coerce.number().optional(),
+  dueAmount: z.coerce.number().optional(),
   nextFollowUpDate: nullableDate,
 });
 

@@ -870,7 +870,52 @@ export function createMysqlModel<T = any>(
     }
   }
 
-  function prepareUpdateAssignments(update: Record<string, unknown>): {
+  function hasNestedDotKeys(update: Record<string, unknown>): boolean {
+    for (const [k, v] of Object.entries(update)) {
+      if ((k === "$set" || k === "$unset") && v && typeof v === "object") {
+        if (Object.keys(v as Record<string, unknown>).some((sub) => sub.includes("."))) {
+          return true;
+        }
+      } else if (!k.startsWith("$") && k.includes(".")) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function setNestedPath(target: Record<string, unknown>, path: string, value: unknown) {
+    const parts = path.split(".").filter(Boolean);
+    if (parts.length === 0) return;
+    let cursor: Record<string, unknown> = target;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const part = parts[i];
+      const next = cursor[part];
+      if (!next || typeof next !== "object" || Array.isArray(next)) {
+        cursor[part] = {};
+      } else {
+        cursor[part] = { ...(next as Record<string, unknown>) };
+      }
+      cursor = cursor[part] as Record<string, unknown>;
+    }
+    cursor[parts[parts.length - 1]] = value;
+  }
+
+  function deleteNestedPath(target: Record<string, unknown>, path: string) {
+    const parts = path.split(".").filter(Boolean);
+    if (parts.length === 0) return;
+    let cursor: Record<string, unknown> = target;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const next = cursor[parts[i]];
+      if (!next || typeof next !== "object") return;
+      cursor = next as Record<string, unknown>;
+    }
+    delete cursor[parts[parts.length - 1]];
+  }
+
+  function prepareUpdateAssignments(
+    update: Record<string, unknown>,
+    existingDoc?: Record<string, unknown> | null,
+  ): {
     sets: string[];
     params: unknown[];
   } {
@@ -893,19 +938,60 @@ export function createMysqlModel<T = any>(
       }
     }
 
+    const nestedRoots = new Map<string, Record<string, unknown>>();
+    const ensureRootClone = (rootField: string) => {
+      let cloned = nestedRoots.get(rootField);
+      if (!cloned) {
+        const base =
+          setPayload[rootField] && typeof setPayload[rootField] === "object"
+            ? setPayload[rootField]
+            : existingDoc?.[rootField];
+        cloned =
+          base && typeof base === "object" && !Array.isArray(base)
+            ? { ...(base as Record<string, unknown>) }
+            : {};
+        nestedRoots.set(rootField, cloned);
+      }
+      return cloned;
+    };
+
     for (const [field, val] of Object.entries(setPayload)) {
       if (val === undefined) continue;
       if (field === "_id" || field === "id") continue;
+      if (field.includes(".")) {
+        const dotIdx = field.indexOf(".");
+        const rootField = field.slice(0, dotIdx);
+        const subPath = field.slice(dotIdx + 1);
+        if (!colMap.has(rootField)) continue;
+        setNestedPath(ensureRootClone(rootField), subPath, val);
+        continue;
+      }
       const entry = colMap.get(field);
       if (!entry) continue;
+      if (nestedRoots.has(field)) continue;
       sets.push(`${quoteIdent(entry.col)} = ?`);
       params.push(serializeValue(val, entry.def));
     }
 
     for (const field of Object.keys(unsetPayload)) {
+      if (field.includes(".")) {
+        const dotIdx = field.indexOf(".");
+        const rootField = field.slice(0, dotIdx);
+        const subPath = field.slice(dotIdx + 1);
+        if (!colMap.has(rootField)) continue;
+        deleteNestedPath(ensureRootClone(rootField), subPath);
+        continue;
+      }
       const entry = colMap.get(field);
       if (!entry) continue;
       sets.push(`${quoteIdent(entry.col)} = NULL`);
+    }
+
+    for (const [rootField, mergedObj] of nestedRoots.entries()) {
+      const entry = colMap.get(rootField);
+      if (!entry) continue;
+      sets.push(`${quoteIdent(entry.col)} = ?`);
+      params.push(serializeValue(mergedObj, entry.def));
     }
 
     for (const [field, amount] of Object.entries(incPayload)) {
@@ -1078,7 +1164,7 @@ export function createMysqlModel<T = any>(
       if (options.new === false) {
         const existing = await Model.findById(strId).lean();
         if (!existing) return null;
-        const { sets, params } = prepareUpdateAssignments(update);
+        const { sets, params } = prepareUpdateAssignments(update, existing as Record<string, unknown>);
         if (sets.length > 0) {
           params.push(strId);
           await executeSql(
@@ -1089,7 +1175,10 @@ export function createMysqlModel<T = any>(
         return ((opts.lean || options.lean) ? existing : attachDocMethods({ ...existing }, false)) as DocRecord<T>;
       }
 
-      const { sets, params } = prepareUpdateAssignments(update);
+      const existingForNested = hasNestedDotKeys(update)
+        ? ((await Model.findById(strId).lean()) as Record<string, unknown> | null)
+        : null;
+      const { sets, params } = prepareUpdateAssignments(update, existingForNested);
       if (sets.length > 0) {
         params.push(strId);
         const res = await executeSql(
@@ -1119,7 +1208,7 @@ export function createMysqlModel<T = any>(
       }
 
       const strId = String(existing._id);
-      const { sets, params } = prepareUpdateAssignments(update);
+      const { sets, params } = prepareUpdateAssignments(update, existing as Record<string, unknown>);
       if (sets.length > 0) {
         params.push(strId);
         await executeSql(
@@ -1141,9 +1230,11 @@ export function createMysqlModel<T = any>(
 
   Model.updateOne = async (filter, update) => {
     await connectDB();
-    const existing = await Model.findOne(filter).select("_id").lean();
+    const existing = hasNestedDotKeys(update)
+      ? await Model.findOne(filter).lean()
+      : await Model.findOne(filter).select("_id").lean();
     if (!existing) return { matchedCount: 0, modifiedCount: 0 };
-    const { sets, params } = prepareUpdateAssignments(update);
+    const { sets, params } = prepareUpdateAssignments(update, existing as Record<string, unknown>);
     if (!sets.length) return { matchedCount: 1, modifiedCount: 0 };
     params.push(String(existing._id));
     const res = await executeSql(
@@ -1155,6 +1246,21 @@ export function createMysqlModel<T = any>(
 
   Model.updateMany = async (filter, update) => {
     await connectDB();
+    if (hasNestedDotKeys(update)) {
+      const docs = await Model.find(filter).lean();
+      let modified = 0;
+      for (const doc of docs) {
+        const { sets, params } = prepareUpdateAssignments(update, doc as Record<string, unknown>);
+        if (!sets.length) continue;
+        params.push(String(doc._id));
+        const res = await executeSql(
+          `UPDATE ${quoteIdent(table)} SET ${sets.join(", ")} WHERE \`id\` = ?`,
+          params,
+        );
+        modified += res.changedRows ?? res.affectedRows;
+      }
+      return { matchedCount: docs.length, modifiedCount: modified };
+    }
     const { sets, params: setParams } = prepareUpdateAssignments(update);
     if (!sets.length) return { matchedCount: 0, modifiedCount: 0 };
     const { sql: whereSql, params: whereParams } = buildWhere(filter);

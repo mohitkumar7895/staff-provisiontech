@@ -116,9 +116,9 @@ function JoinContent() {
       clearSessionCache();
       setStatus("error");
       if (loggedOut) {
-        setMessage("Aap secure StaffChat se logout ho chuke hain. Dubara join karne ke liye Admin ka invite link kholein.");
+        setMessage("You have logged out of StaffChat. Open your Admin invite link to sign back in.");
       } else if (revoked) {
-        setMessage("Aapka chat session Admin dwara expire ya block kiya gaya hai. Naye link ke liye Admin se sampark karein.");
+        setMessage("Your chat session was expired or blocked by Admin. Please contact your Admin for a new link.");
       } else {
         setMessage("Invite link missing. Please open the private StaffChat link shared by your Admin.");
       }

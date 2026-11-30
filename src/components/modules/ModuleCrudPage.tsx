@@ -235,6 +235,12 @@ export function ModuleCrudPage<T extends Record<string, unknown>>({
   };
 
   const save = async () => {
+    for (const f of fields) {
+      if (f.required && (form[f.key] === undefined || String(form[f.key]).trim() === "")) {
+        toast.error(`${f.label} is required`);
+        return;
+      }
+    }
     setSaving(true);
     try {
       const payload: Record<string, unknown> = {};
@@ -265,6 +271,7 @@ export function ModuleCrudPage<T extends Record<string, unknown>>({
       toast.success(editing ? "Updated" : "Created");
       setModalOpen(false);
       invalidateCachedUrl(apiPath);
+      invalidateCachedUrl("/api/sales/performance");
       reload();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Save failed");
@@ -284,6 +291,7 @@ export function ModuleCrudPage<T extends Record<string, unknown>>({
       if (!res.ok) throw new Error("Delete failed");
       toast.success("Deleted");
       invalidateCachedUrl(apiPath);
+      invalidateCachedUrl("/api/sales/performance");
       load({ silent: true, force: true });
     } catch {
       setItems(prevItems);

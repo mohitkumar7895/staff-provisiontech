@@ -22,10 +22,18 @@ export type LeadBoardItem = {
   company?: string;
   status?: string;
   source?: string;
+  domainName?: string;
+  domainStatus?: string;
+  websitePlan?: string;
+  workingDetails?: string;
   expectedValue?: number;
+  totalAmount?: number;
+  receivedAmount?: number;
+  dueAmount?: number;
   assignedTo?: string;
   assignedToName?: string;
   nextFollowUpDate?: string | null;
+  convertedClientId?: string | null;
   notes?: string;
   createdAt?: string;
 };
@@ -88,8 +96,20 @@ export function LeadBoard({
                       </span>
                     )}
                   </div>
-                  {lead.company ? (
-                    <p className="mt-0.5 truncate text-xs text-slate-500">{lead.company}</p>
+                  {lead.company || lead.domainName ? (
+                    <p className="mt-0.5 truncate text-xs text-slate-500">
+                      {[lead.domainName, lead.websitePlan, lead.company].filter(Boolean).join(" · ")}
+                    </p>
+                  ) : null}
+                  {lead.workingDetails ? (
+                    <p className="mt-0.5 truncate text-[11px] font-medium text-cyan-700 dark:text-cyan-400">
+                      {lead.workingDetails}
+                    </p>
+                  ) : null}
+                  {lead.convertedClientId ? (
+                    <span className="mt-1.5 inline-block rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                      ✓ Customer Added
+                    </span>
                   ) : null}
                   <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] text-slate-400 dark:border-slate-800">
                     <span className="truncate">{lead.phone || "—"}</span>

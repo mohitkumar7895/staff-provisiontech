@@ -10,6 +10,7 @@ import {
   mapClientListItem,
   mapClientDetail,
 } from "@/lib/clients";
+import { syncClientPaymentAndDomain } from "@/lib/modules/customerSync";
 import {
   parseListQuery,
   buildSoftDeleteFilter,
@@ -66,33 +67,33 @@ export async function GET(request: Request) {
 
     if (auth.user.role === "Employee") {
       filter.assignedStaffId = auth.user.userId;
+    } else {
+      const staffId = url.searchParams.get("staffId");
+      if (staffId === "unassigned") {
+        const unassignedClause = {
+          $or: [
+            { assignedStaffId: null },
+            { assignedStaffId: { $exists: false } },
+            { assignedStaffName: { $in: ["", null] } },
+          ],
+        };
+        filter.$and = [...((filter.$and as unknown[]) || []), unassignedClause];
+      } else if (staffId) {
+        filter.assignedStaffId = staffId;
+      }
     }
 
     if (searchFilter.$or) {
-      filter.$and = [{ $or: searchFilter.$or }];
+      filter.$and = [...((filter.$and as unknown[]) || []), { $or: searchFilter.$or }];
     }
 
     if (q.status && q.status !== "All") filter.status = q.status;
-
-    const staffId = url.searchParams.get("staffId");
-    if (staffId === "unassigned") {
-      const unassignedClause = {
-        $or: [
-          { assignedStaffId: null },
-          { assignedStaffId: { $exists: false } },
-          { assignedStaffName: { $in: ["", null] } },
-        ],
-      };
-      filter.$and = [...((filter.$and as unknown[]) || []), unassignedClause];
-    } else if (staffId) {
-      filter.assignedStaffId = staffId;
-    }
 
     const [total, items, statusCounts] = await Promise.all([
       Client.countDocuments(filter),
       Client.find(filter)
         .select(
-          "name mobileNumber email city state address status customerNotes assignedStaffId assignedStaffName domainDetails.businessName createdAt updatedAt",
+          "name mobileNumber email city state address status customerNotes assignedStaffId assignedStaffName domainDetails createdAt updatedAt",
         )
         .sort(buildSort(q.sortBy || "createdAt", q.sortOrder))
         .skip(skip(q.page, q.limit))
@@ -128,15 +129,33 @@ export async function POST(request: Request) {
     const payload = await request.json();
     const parsed = clientPayloadSchema.safeParse(payload);
     if (!parsed.success) {
-      return jsonError("Invalid customer data", 400);
+      return jsonError(parsed.error.issues[0]?.message || "Invalid customer data", 400);
     }
 
     await connectDB();
+    const mapped = mapClientPayload(parsed.data);
+    if (auth.user.role === "Employee") {
+      mapped.assignedStaffId = auth.user.userId;
+      mapped.assignedStaffName = auth.user.name || auth.user.email || "";
+    }
+
     const newClient = await Client.create({
-      ...mapClientPayload(parsed.data),
+      ...mapped,
       createdBy: auth.user.userId,
       updatedBy: auth.user.userId,
     });
+
+    await syncClientPaymentAndDomain(String(newClient._id), auth.user.userId, {
+      domainName: parsed.data.domainName || "",
+      domainStatus: parsed.data.domainStatus || "",
+      websitePlan: parsed.data.websitePlan || "",
+      working: parsed.data.working || "",
+      totalAmount: parsed.data.totalAmount,
+      receivedAmount: parsed.data.receivedAmount,
+      dueAmount: parsed.data.dueAmount,
+      notes: parsed.data.customerNotes || "",
+    });
+
     return NextResponse.json(mapClientDetail(newClient.toObject() as Record<string, unknown>), {
       status: 201,
     });

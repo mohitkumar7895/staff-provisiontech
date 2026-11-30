@@ -73,34 +73,37 @@ export async function PUT(
     existing.employeeName = values.employeeName;
     existing.mobileNumber = values.mobileNumber;
     existing.alternateNumber = values.alternateNumber || "";
-    existing.email = values.email;
-    existing.designation = values.designation;
-    existing.role = values.role;
-    existing.accessRole = values.accessRole;
-    existing.workingType = values.workingType;
-    existing.workingMode = values.workingMode;
+    existing.email =
+      values.email?.trim().toLowerCase() ||
+      existing.email ||
+      `emp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@staff.local`;
+    existing.designation = values.designation?.trim() || values.accessRole || "Employee";
+    existing.role = values.role || values.accessRole || "Employee";
+    existing.accessRole = values.accessRole || "Employee";
+    existing.workingType = values.workingType || "Full Time";
+    existing.workingMode = values.workingMode || "Work From Home";
     existing.officeLocation = values.officeLocation || "";
-    existing.dob = values.dob;
-    existing.maritalStatus = values.maritalStatus;
+    existing.dob = values.dob || "";
+    existing.maritalStatus = values.maritalStatus || "Single";
     existing.bloodGroup = values.bloodGroup || "";
     existing.offeredSalary = values.offeredSalary || 0;
     existing.interviewDate = values.interviewDate || "";
-    existing.joiningDate = values.joiningDate;
-    existing.relationType = values.relationType;
-    existing.relativeName = values.relativeName;
+    existing.joiningDate = values.joiningDate || "";
+    existing.relationType = values.relationType || "Father";
+    existing.relativeName = values.relativeName || "";
     existing.address = {
-      currentAddress: values.currentAddress,
-      permanentAddress: values.permanentAddress,
+      currentAddress: values.currentAddress || "",
+      permanentAddress: values.permanentAddress || "",
     };
     existing.accountDetails = {
-      accountHolderName: values.accountHolderName,
-      accountNumber: values.accountNumber,
-      ifscCode: values.ifscCode,
-      bankName: values.bankName,
+      accountHolderName: values.accountHolderName || "",
+      accountNumber: values.accountNumber || "",
+      ifscCode: values.ifscCode || "",
+      bankName: values.bankName || "",
       upiId: values.upiId || "",
       upiHolderName: values.upiHolderName || "",
     };
-    existing.documents.aadharNumber = values.aadharNumber;
+    existing.documents.aadharNumber = values.aadharNumber || "";
     existing.documents.panNumber = values.panNumber || "";
 
     if (values.reportingTLId) {

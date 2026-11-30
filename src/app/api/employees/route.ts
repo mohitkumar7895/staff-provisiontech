@@ -69,40 +69,45 @@ export async function POST(req: Request) {
     }
 
     const values = parsed.data;
+    const safeEmail =
+      values.email?.trim().toLowerCase() ||
+      `emp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@staff.local`;
+    const safeDesignation = values.designation?.trim() || values.accessRole || "Employee";
+    const safeAccessRole = values.accessRole?.trim() || "Employee";
 
     const created = await Employee.create({
       employeeName: values.employeeName,
       mobileNumber: values.mobileNumber,
       alternateNumber: values.alternateNumber || "",
-      email: values.email,
-      designation: values.designation,
-      role: values.role,
-      accessRole: values.accessRole,
-      workingType: values.workingType,
-      workingMode: values.workingMode,
+      email: safeEmail,
+      designation: safeDesignation,
+      role: values.role || safeAccessRole,
+      accessRole: safeAccessRole,
+      workingType: values.workingType || "Full Time",
+      workingMode: values.workingMode || "Work From Home",
       officeLocation: values.officeLocation || "",
-      dob: values.dob,
-      maritalStatus: values.maritalStatus,
+      dob: values.dob || "",
+      maritalStatus: values.maritalStatus || "Single",
       bloodGroup: values.bloodGroup || "",
       offeredSalary: values.offeredSalary || 0,
       interviewDate: values.interviewDate || "",
-      joiningDate: values.joiningDate,
-      relationType: values.relationType,
-      relativeName: values.relativeName,
+      joiningDate: values.joiningDate || "",
+      relationType: values.relationType || "Father",
+      relativeName: values.relativeName || "",
       address: {
-        currentAddress: values.currentAddress,
-        permanentAddress: values.permanentAddress,
+        currentAddress: values.currentAddress || "",
+        permanentAddress: values.permanentAddress || "",
       },
       accountDetails: {
-        accountHolderName: values.accountHolderName,
-        accountNumber: values.accountNumber,
-        ifscCode: values.ifscCode,
-        bankName: values.bankName,
+        accountHolderName: values.accountHolderName || "",
+        accountNumber: values.accountNumber || "",
+        ifscCode: values.ifscCode || "",
+        bankName: values.bankName || "",
         upiId: values.upiId || "",
         upiHolderName: values.upiHolderName || "",
       },
       documents: {
-        aadharNumber: values.aadharNumber,
+        aadharNumber: values.aadharNumber || "",
         panNumber: values.panNumber || "",
         academicDocuments: [],
       },

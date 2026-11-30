@@ -3,6 +3,12 @@ export type HostingProvider = 'Provider' | 'Others';
 
 export interface IDomainDetails {
   domainName?: string | null;
+  domainStatus?: string | null;
+  websitePlan?: string | null;
+  working?: string | null;
+  totalAmount?: number | null;
+  receivedAmount?: number | null;
+  dueAmount?: number | null;
   businessName?: string | null;
   category?: string | null;
   renewalDate?: string | null; // This is used for Domain Expiry

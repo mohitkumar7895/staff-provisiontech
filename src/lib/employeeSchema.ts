@@ -1,68 +1,38 @@
 import { z } from "zod";
-import { ACCESS_ROLES, EMPLOYEE_FORM_ROLES, WORKING_MODES, WORKING_TYPES, MARITAL_STATUSES, RELATION_TYPES } from "@/types/employee";
-
-const phoneRegex = /^\d{10}$/;
-const ifscRegex = /^[A-Z]{4}0[A-Z0-9]{6}$/;
-const aadharRegex = /^\d{12}$/;
-const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+import { WORKING_MODES, WORKING_TYPES, MARITAL_STATUSES, RELATION_TYPES } from "@/types/employee";
 
 export const employeeSchema = z.object({
-  employeeName: z.string().trim().min(2, "Employee name is required"),
-  mobileNumber: z
-    .string()
-    .trim()
-    .regex(phoneRegex, "Mobile number must be 10 digits"),
-  alternateNumber: z
-    .string()
-    .trim()
-    .optional()
-    .or(z.literal(""))
-    .refine((value) => !value || phoneRegex.test(value), {
-      message: "Alternate number must be 10 digits",
-    }),
-  email: z.string().email("Valid email is required").trim(),
-  dob: z.string().min(1, "Date of birth is required"),
-  maritalStatus: z.enum(MARITAL_STATUSES),
-  bloodGroup: z.string().trim().optional().or(z.literal("")),
+  employeeName: z.string().trim().min(1, "Employee name is required"),
+  mobileNumber: z.string().trim().min(1, "Mobile number is required"),
+  alternateNumber: z.string().trim().optional().or(z.literal("")).default(""),
+  email: z.string().trim().optional().or(z.literal("")).default(""),
+  dob: z.string().trim().optional().or(z.literal("")).default(""),
+  maritalStatus: z.enum(MARITAL_STATUSES).optional().default("Single"),
+  bloodGroup: z.string().trim().optional().or(z.literal("")).default(""),
   offeredSalary: z.coerce.number().optional().default(0),
-  interviewDate: z.string().trim().optional().or(z.literal("")),
-  joiningDate: z.string().min(1, "Joining date is required"),
-  relationType: z.enum(RELATION_TYPES),
-  relativeName: z.string().trim().min(2, "Relative name is required"),
-  designation: z.string().trim().min(2, "Designation is required"),
-  role: z.string(),
-  accessRole: z.string().min(1, "Access Role is required"),
-  workingType: z.enum(WORKING_TYPES),
-  workingMode: z.enum(WORKING_MODES),
-  officeLocation: z.string().trim().optional().or(z.literal("")),
-  currentAddress: z.string().trim().min(5, "Current address is required"),
-  permanentAddress: z.string().trim().min(5, "Permanent address is required"),
-  accountHolderName: z.string().trim().min(2, "Account holder name is required"),
-  accountNumber: z.string().trim().min(8, "Account number is required"),
-  ifscCode: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(ifscRegex, "Invalid IFSC code"),
-  bankName: z.string().trim().min(2, "Bank name is required"),
-  upiId: z.string().trim().optional().or(z.literal("")),
-  upiHolderName: z.string().trim().optional().or(z.literal("")),
-  aadharNumber: z
-    .string()
-    .trim()
-    .regex(aadharRegex, "Aadhar number must be 12 digits"),
-  panNumber: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .optional()
-    .or(z.literal(""))
-    .refine((value) => !value || panRegex.test(value), {
-      message: "Invalid PAN number (e.g. ABCDE1234F)",
-    }),
-  reportingTLId: z.string().optional().or(z.literal("")),
-  reportingTLName: z.string().optional().or(z.literal("")),
-  reportingTLEmail: z.string().optional().or(z.literal("")),
+  interviewDate: z.string().trim().optional().or(z.literal("")).default(""),
+  joiningDate: z.string().trim().optional().or(z.literal("")).default(""),
+  relationType: z.enum(RELATION_TYPES).optional().default("Father"),
+  relativeName: z.string().trim().optional().or(z.literal("")).default(""),
+  designation: z.string().trim().optional().or(z.literal("")).default(""),
+  role: z.string().trim().optional().or(z.literal("")).default("Employee"),
+  accessRole: z.string().trim().optional().or(z.literal("")).default("Employee"),
+  workingType: z.enum(WORKING_TYPES).optional().default("Full Time"),
+  workingMode: z.enum(WORKING_MODES).optional().default("Work From Home"),
+  officeLocation: z.string().trim().optional().or(z.literal("")).default(""),
+  currentAddress: z.string().trim().optional().or(z.literal("")).default(""),
+  permanentAddress: z.string().trim().optional().or(z.literal("")).default(""),
+  accountHolderName: z.string().trim().optional().or(z.literal("")).default(""),
+  accountNumber: z.string().trim().optional().or(z.literal("")).default(""),
+  ifscCode: z.string().trim().toUpperCase().optional().or(z.literal("")).default(""),
+  bankName: z.string().trim().optional().or(z.literal("")).default(""),
+  upiId: z.string().trim().optional().or(z.literal("")).default(""),
+  upiHolderName: z.string().trim().optional().or(z.literal("")).default(""),
+  aadharNumber: z.string().trim().optional().or(z.literal("")).default(""),
+  panNumber: z.string().trim().toUpperCase().optional().or(z.literal("")).default(""),
+  reportingTLId: z.string().optional().or(z.literal("")).default(""),
+  reportingTLName: z.string().optional().or(z.literal("")).default(""),
+  reportingTLEmail: z.string().optional().or(z.literal("")).default(""),
 });
 
 export type EmployeeFormValues = z.infer<typeof employeeSchema>;

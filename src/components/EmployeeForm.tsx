@@ -237,11 +237,11 @@ export function EmployeeForm({ mode, initial, loading, onSubmit }: Props) {
     }
 
     const fileFields = [
-      { name: "aadharFile", label: "Aadhar Card", maxKb: 500, types: ["image/jpeg", "application/pdf"] },
-      { name: "panCardFile", label: "PAN Card", maxKb: 500, types: ["image/jpeg", "application/pdf"] },
-      { name: "experienceLetter", label: "Experience Letter", maxKb: 500, types: ["image/jpeg", "application/pdf"] },
-      { name: "passbookFile", label: "Passbook", maxKb: 500, types: ["image/jpeg", "application/pdf"] },
-      { name: "passportPhoto", label: "Passport Photo", maxKb: 250, types: ["image/jpeg", "image/png"] },
+      { name: "aadharFile" },
+      { name: "panCardFile" },
+      { name: "experienceLetter" },
+      { name: "passbookFile" },
+      { name: "passportPhoto" },
     ];
 
     for (const field of fileFields) {
@@ -250,14 +250,6 @@ export function EmployeeForm({ mode, initial, loading, onSubmit }: Props) {
       ) as HTMLInputElement | null;
       const file = input?.files?.[0];
       if (file) {
-        if (!field.types.includes(file.type)) {
-          alert(`${field.label} must be ${field.types.join(" or ")}`);
-          return;
-        }
-        if (file.size > field.maxKb * 1024) {
-          alert(`${field.label} size must be less than ${field.maxKb}KB`);
-          return;
-        }
         fd.append(field.name, file);
       }
     }
@@ -267,14 +259,6 @@ export function EmployeeForm({ mode, initial, loading, onSubmit }: Props) {
     ) as HTMLInputElement | null;
     if (academicInput?.files) {
       for (const file of Array.from(academicInput.files)) {
-        if (!["image/jpeg", "application/pdf"].includes(file.type)) {
-          alert("Academic Documents must be JPG or PDF");
-          return;
-        }
-        if (file.size > 500 * 1024) {
-          alert("Each Academic Document must be less than 500KB");
-          return;
-        }
         fd.append("academicDocuments", file);
       }
     }

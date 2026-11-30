@@ -4,9 +4,12 @@ import { handleApiError, jsonError } from "@/lib/apiResponse";
 import { requireModuleAuth } from "@/lib/modules/apiHelpers";
 import { leadUpdateSchema } from "@/lib/modules/schemas";
 import { logAudit, getClientIp } from "@/lib/audit";
+import {
+  ensureLeadConvertedToClient,
+  ensureLeadSchema,
+  shouldAutoConvertLead,
+} from "@/lib/modules/leadConversion";
 import Lead, { LeadFollowUp } from "@/models/modules/Lead";
-import Client from "@/models/Client";
-import { CustomerActivity } from "@/models/modules/CustomerActivity";
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/sales/leads/[id]">) {
   const auth = await requireModuleAuth("sales");
@@ -14,9 +17,12 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/sales/leads/[id
 
   try {
     const { id } = await ctx.params;
-    await connectDB();
+    await ensureLeadSchema();
     const item = await Lead.findOne({ _id: id, deletedAt: null }).lean();
     if (!item) return jsonError("Lead not found", 404);
+    if (auth.user.role === "Employee" && String(item.assignedTo || "") !== auth.user.userId) {
+      return jsonError("You can only view your assigned leads", 403);
+    }
 
     const followUps = await LeadFollowUp.find({ leadId: id }).sort({ createdAt: -1 }).lean();
     return NextResponse.json({
@@ -38,10 +44,37 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/sales/lead
     const parsed = leadUpdateSchema.safeParse(body);
     if (!parsed.success) return jsonError("Invalid update data", 400);
 
-    await connectDB();
+    await ensureLeadSchema();
+    const existing = await Lead.findOne({ _id: id, deletedAt: null }).select("assignedTo totalAmount expectedValue receivedAmount").lean();
+    if (!existing) return jsonError("Lead not found", 404);
+    if (auth.user.role === "Employee" && String(existing.assignedTo || "") !== auth.user.userId) {
+      return jsonError("You can only update your assigned leads", 403);
+    }
+
+    const nextPayload: Record<string, unknown> = { ...parsed.data, updatedBy: auth.user.userId };
+    if (
+      parsed.data.totalAmount !== undefined ||
+      parsed.data.expectedValue !== undefined ||
+      parsed.data.receivedAmount !== undefined ||
+      parsed.data.dueAmount !== undefined
+    ) {
+      const totalAmt = Number(
+        parsed.data.totalAmount ?? parsed.data.expectedValue ?? existing.totalAmount ?? existing.expectedValue ?? 0,
+      );
+      const receivedAmt = Number(parsed.data.receivedAmount ?? existing.receivedAmount ?? 0);
+      const dueAmt =
+        parsed.data.dueAmount !== undefined
+          ? Math.max(0, Number(parsed.data.dueAmount))
+          : Math.max(0, totalAmt - receivedAmt);
+      nextPayload.totalAmount = totalAmt;
+      nextPayload.expectedValue = totalAmt;
+      nextPayload.receivedAmount = receivedAmt;
+      nextPayload.dueAmount = dueAmt;
+    }
+
     const item = await Lead.findOneAndUpdate(
       { _id: id, deletedAt: null },
-      { ...parsed.data, updatedBy: auth.user.userId },
+      nextPayload,
       { new: true, runValidators: true },
     ).lean();
     if (!item) return jsonError("Lead not found", 404);
@@ -56,6 +89,28 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/sales/lead
       ipAddress: getClientIp(request),
     });
 
+    const nextStatus = parsed.data.status || String(item.status || "");
+    if (
+      shouldAutoConvertLead({
+        status: nextStatus,
+        receivedAmount: item.receivedAmount,
+        workingDetails: item.workingDetails,
+        convertToCustomer: Boolean(body.convertToCustomer),
+      })
+    ) {
+      const converted = await ensureLeadConvertedToClient(id, auth.user, {
+        markClosed: true,
+        ipAddress: getClientIp(request),
+      });
+      if (converted) {
+        return NextResponse.json({
+          item: { ...converted.lead.toObject(), _id: String(converted.lead._id) },
+          client: { ...converted.client.toObject(), _id: String(converted.client._id) },
+          convertedNow: converted.convertedNow,
+        });
+      }
+    }
+
     return NextResponse.json({ item: { ...item, _id: String(item._id) } });
   } catch (error) {
     return handleApiError(error);
@@ -69,6 +124,12 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/sales/lea
   try {
     const { id } = await ctx.params;
     await connectDB();
+    const existing = await Lead.findOne({ _id: id, deletedAt: null }).select("assignedTo").lean();
+    if (!existing) return jsonError("Lead not found", 404);
+    if (auth.user.role === "Employee" && String(existing.assignedTo || "") !== auth.user.userId) {
+      return jsonError("You can only delete your assigned leads", 403);
+    }
+
     const item = await Lead.findOneAndUpdate(
       { _id: id, deletedAt: null },
       { deletedAt: new Date(), deletedBy: auth.user.userId, isActive: false },
@@ -101,8 +162,14 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/sales/leads/
     const url = new URL(request.url);
     const action = url.searchParams.get("action");
 
+    await connectDB();
+    const existing = await Lead.findOne({ _id: id }).select("assignedTo").lean();
+    if (!existing) return jsonError("Lead not found", 404);
+    if (auth.user.role === "Employee" && String(existing.assignedTo || "") !== auth.user.userId) {
+      return jsonError("You can only manage your assigned leads", 403);
+    }
+
     if (action === "restore") {
-      await connectDB();
       const item = await Lead.findOneAndUpdate(
         { _id: id },
         { deletedAt: null, deletedBy: null, isActive: true, updatedBy: auth.user.userId },
@@ -113,53 +180,16 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/sales/leads/
     }
 
     if (action === "convert") {
-      await connectDB();
-      const lead = await Lead.findOne({ _id: id, deletedAt: null });
-      if (!lead) return jsonError("Lead not found", 404);
-      if (lead.status === "Closed") return jsonError("Lead already closed/converted", 400);
-
-      const staffId = lead.assignedTo || auth.user.userId;
-      const client = await Client.create({
-        name: lead.name,
-        mobileNumber: lead.phone,
-        email: lead.email || "",
-        status: "Pending",
-        leadId: lead._id,
-        assignedStaffId: staffId || null,
-        assignedStaffName:
-          lead.assignedToName || auth.user.name || auth.user.email || "",
-        createdBy: auth.user.userId,
-        updatedBy: auth.user.userId,
-      });
-
-      lead.status = "Closed";
-      lead.convertedClientId = client._id;
-      lead.convertedAt = new Date();
-      lead.updatedBy = auth.user.userId;
-      await lead.save();
-
-      await CustomerActivity.create({
-        clientId: client._id,
-        action: "converted_from_lead",
-        details: `Converted from lead: ${lead.name}`,
-        module: "sales",
-        entityId: String(lead._id),
-        changedBy: auth.user.userId,
-      });
-
-      await logAudit({
-        userId: auth.user.userId,
-        userEmail: auth.user.email,
-        action: "convert",
-        module: "sales",
-        entityId: id,
-        details: `Lead converted to customer: ${lead.name}`,
+      const result = await ensureLeadConvertedToClient(id, auth.user, {
+        markClosed: true,
         ipAddress: getClientIp(request),
       });
+      if (!result) return jsonError("Lead not found", 404);
 
       return NextResponse.json({
-        lead: { ...lead.toObject(), _id: String(lead._id) },
-        client: { ...client.toObject(), _id: String(client._id) },
+        lead: { ...result.lead.toObject(), _id: String(result.lead._id) },
+        client: { ...result.client.toObject(), _id: String(result.client._id) },
+        convertedNow: result.convertedNow,
       });
     }
 
@@ -176,7 +206,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/sales/leads
   try {
     const { id } = await ctx.params;
     const body = await request.json();
-    
+
     if (!body.note) {
       return jsonError("Note is required", 400);
     }
@@ -184,6 +214,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/sales/leads
     await connectDB();
     const lead = await Lead.findOne({ _id: id, deletedAt: null });
     if (!lead) return jsonError("Lead not found", 404);
+    if (auth.user.role === "Employee" && String(lead.assignedTo || "") !== auth.user.userId) {
+      return jsonError("You can only update your assigned leads", 403);
+    }
 
     const followUp = await LeadFollowUp.create({
       leadId: lead._id,
@@ -194,7 +227,6 @@ export async function POST(request: Request, ctx: RouteContext<"/api/sales/leads
       createdByName: auth.user.name,
     });
 
-    // Update lead's status and next follow up date if provided
     lead.status = body.status || lead.status;
     if (body.nextFollowUpDate) {
       lead.nextFollowUpDate = new Date(body.nextFollowUpDate);
@@ -211,7 +243,30 @@ export async function POST(request: Request, ctx: RouteContext<"/api/sales/leads
       ipAddress: getClientIp(request),
     });
 
-    return NextResponse.json({ followUp: { ...followUp.toObject(), _id: String(followUp._id) } });
+    if (
+      shouldAutoConvertLead({
+        status: String(lead.status || ""),
+        receivedAmount: lead.receivedAmount,
+        workingDetails: lead.workingDetails,
+      })
+    ) {
+      const converted = await ensureLeadConvertedToClient(id, auth.user, {
+        markClosed: true,
+        ipAddress: getClientIp(request),
+      });
+      if (converted) {
+        return NextResponse.json({
+          followUp: { ...followUp.toObject(), _id: String(followUp._id) },
+          item: { ...converted.lead.toObject(), _id: String(converted.lead._id) },
+          convertedNow: converted.convertedNow,
+        });
+      }
+    }
+
+    return NextResponse.json({
+      followUp: { ...followUp.toObject(), _id: String(followUp._id) },
+      item: { ...lead.toObject(), _id: String(lead._id) },
+    });
   } catch (error) {
     return handleApiError(error);
   }

@@ -32,7 +32,7 @@ export async function POST(req: Request) {
 
     if (!employee) {
       return NextResponse.json(
-        { error: "Account not found. Check name and mobile number, or use Email Login (/login) for Admin." },
+        { error: "Account not found. Check your name and mobile number." },
         { status: 401 },
       );
     }

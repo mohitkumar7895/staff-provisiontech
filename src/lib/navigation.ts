@@ -109,7 +109,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "System",
     roles: ["Admin", "HR", "TL", "Employee"],
     items: [
-      { href: "/calendar", label: "Holiday Calendar", description: "Company holidays (2026–2027)", kind: "Tool", roles: ["Admin", "HR", "TL", "Employee"] },
+      { href: "/calendar", label: "Calendar", description: "Company calendar (2026–2027)", kind: "Tool", roles: ["Admin", "HR", "TL", "Employee"] },
       { href: "/notifications", label: "Notifications", description: "Alerts & reminders", kind: "Tool", roles: ["Admin", "HR", "TL", "Employee"] },
       { href: "/reports", label: "Reports", description: "Export all records", kind: "Tool", roles: ["Admin", "HR"] },
       { href: "/login-sessions", label: "Login Sessions", description: "Online users & portal duration", kind: "Tool", roles: ["Admin", "HR"] },
@@ -189,7 +189,7 @@ export const MODULE_REGISTRY = {
   maintenance: { route: "/maintenance", api: "/api/maintenance", title: "Maintenance", section: "Service" },
   renewals: { route: "/renewals", api: "/api/renewals", title: "Renewals", section: "Service" },
   domains: { route: "/domains", api: "/api/domains", title: "Domains", section: "Service" },
-  calendar: { route: "/calendar", api: "/api/settings/company", title: "Holiday Calendar", section: "System" },
+  calendar: { route: "/calendar", api: "/api/settings/company", title: "Calendar", section: "System" },
   notifications: { route: "/notifications", api: "/api/notifications", title: "Notifications", section: "System" },
   reports: { route: "/reports", api: "/api/reports", title: "Reports", section: "System" },
   employeeDashboard: { route: "/employee-dashboard", api: "/api/tasks", title: "My Dashboard", section: "Overview" },

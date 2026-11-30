@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, Sparkles, X } from "lucide-react";
 import { fetchJsonCached, getCachedJson } from "@/lib/clientDataCache";
 
 type HolidayItem = {
@@ -53,13 +53,7 @@ type CompanySettingsPayload = {
   companyLogo?: { url?: string };
 };
 
-function clampInitialYearMonth(): { year: 2026 | 2027; month: number } {
-  const now = new Date();
-  const y = now.getFullYear();
-  if (y < 2026) return { year: 2026, month: 0 };
-  if (y > 2027) return { year: 2027, month: 11 };
-  return { year: y === 2027 ? 2027 : 2026, month: now.getMonth() };
-}
+type YearSelection = 2026 | 2027 | "both";
 
 function pad2(n: number) {
   return String(n).padStart(2, "0");
@@ -69,16 +63,45 @@ function formatHolidayDate(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
   const dt = new Date(y, m - 1, d);
   return dt.toLocaleDateString("en-IN", {
+    weekday: "short",
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
 }
 
+function buildMonthCells(year: number, month: number) {
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells: Array<{
+    day: number | null;
+    iso: string | null;
+    isSunday: boolean;
+    holiday?: HolidayItem;
+  }> = [];
+
+  for (let i = 0; i < firstDay; i++) {
+    cells.push({ day: null, iso: null, isSunday: i % 7 === 0 });
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const colIdx = (firstDay + d - 1) % 7;
+    const iso = `${year}-${pad2(month + 1)}-${pad2(d)}`;
+    cells.push({
+      day: d,
+      iso,
+      isSunday: colIdx === 0,
+      holiday: HOLIDAY_MAP.get(iso),
+    });
+  }
+  while (cells.length % 7 !== 0) {
+    cells.push({ day: null, iso: null, isSunday: false });
+  }
+  return cells;
+}
+
 export function CompanyHolidayCalendar({ compact = false }: { compact?: boolean }) {
-  const initial = useMemo(() => clampInitialYearMonth(), []);
-  const [year, setYear] = useState<2026 | 2027>(initial.year);
-  const [month, setMonth] = useState<number>(initial.month);
+  const defaultYear: 2026 | 2027 = new Date().getFullYear() === 2027 ? 2027 : 2026;
+  const [selectedYear, setSelectedYear] = useState<YearSelection>(defaultYear);
   const [selectedHoliday, setSelectedHoliday] = useState<HolidayItem | null>(null);
 
   const [companyName, setCompanyName] = useState<string>(
@@ -102,262 +125,258 @@ export function CompanyHolidayCalendar({ compact = false }: { compact?: boolean 
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   }, []);
 
-  const cells = useMemo(() => {
-    const firstDay = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const list: Array<{ day: number | null; iso: string | null; holiday?: HolidayItem }> = [];
+  const currentYearMonth = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+  }, []);
 
-    for (let i = 0; i < firstDay; i++) {
-      list.push({ day: null, iso: null });
-    }
-    for (let d = 1; d <= daysInMonth; d++) {
-      const iso = `${year}-${pad2(month + 1)}-${pad2(d)}`;
-      list.push({ day: d, iso, holiday: HOLIDAY_MAP.get(iso) });
-    }
-    while (list.length % 7 !== 0) {
-      list.push({ day: null, iso: null });
-    }
-    return list;
-  }, [year, month]);
-
-  const yearHolidays = useMemo(
-    () => MAJOR_HOLIDAYS.filter((h) => h.date.startsWith(String(year))),
-    [year],
+  const yearsToRender = useMemo<number[]>(
+    () => (selectedYear === "both" ? [2026, 2027] : [selectedYear]),
+    [selectedYear],
   );
 
-  const monthHolidays = useMemo(
-    () =>
-      MAJOR_HOLIDAYS.filter((h) => h.date.startsWith(`${year}-${pad2(month + 1)}-`)),
-    [year, month],
-  );
-
-  const canGoPrev = year > 2026 || month > 0;
-  const canGoNext = year < 2027 || month < 11;
-
-  function goPrev() {
-    if (!canGoPrev) return;
-    if (month === 0) {
-      setYear(2026);
-      setMonth(11);
-    } else {
-      setMonth((m) => m - 1);
-    }
-    setSelectedHoliday(null);
-  }
-
-  function goNext() {
-    if (!canGoNext) return;
-    if (month === 11) {
-      setYear(2027);
-      setMonth(0);
-    } else {
-      setMonth((m) => m + 1);
-    }
-    setSelectedHoliday(null);
-  }
+  const gridCols = compact
+    ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+    : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5">
-      {/* Header */}
-      <div className="flex flex-col gap-3 border-b border-slate-100 pb-3.5 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          {companyLogo ? (
-            <img
-              src={companyLogo}
-              alt={companyName}
-              className="size-9 shrink-0 rounded-xl border border-slate-200 object-contain p-1 dark:border-slate-700"
-            />
-          ) : (
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-red-600/10 text-red-600 dark:bg-red-500/15 dark:text-red-400">
-              <CalendarDays className="size-5" />
+    <section className="overflow-hidden rounded-3xl border border-slate-200/90 bg-slate-50/70 shadow-sm dark:border-slate-800 dark:bg-slate-950/60">
+      {/* Sleek Branded Banner Header */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-slate-900 to-cyan-950 px-5 py-5 text-white sm:px-6 sm:py-6">
+        <div
+          className="pointer-events-none absolute -top-20 -right-16 size-64 rounded-full bg-cyan-500/20 blur-3xl"
+          aria-hidden
+        />
+        <div
+          className="pointer-events-none absolute -bottom-24 left-1/3 size-56 rounded-full bg-rose-500/15 blur-3xl"
+          aria-hidden
+        />
+
+        <div className="relative z-10 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex min-w-0 items-center gap-3.5">
+            {companyLogo ? (
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white/95 p-1.5 shadow-lg ring-1 ring-white/20">
+                <img
+                  src={companyLogo}
+                  alt={companyName}
+                  className="size-full object-contain"
+                />
+              </div>
+            ) : (
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400 to-cyan-600 text-white shadow-lg shadow-cyan-500/30 ring-1 ring-white/20">
+                <CalendarDays className="size-6" />
+              </div>
+            )}
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-cyan-300 ring-1 ring-white/15">
+                  <Sparkles className="size-3" />
+                  Annual Calendar
+                </span>
+                <span className="rounded-full bg-red-500/20 px-2.5 py-0.5 text-[10px] font-bold text-red-200 ring-1 ring-red-400/30">
+                  Red = Major Holiday
+                </span>
+              </div>
+              <h2 className="mt-1.5 truncate text-lg font-extrabold tracking-tight text-white sm:text-xl">
+                {companyName} Calendar (2026–2027)
+              </h2>
             </div>
-          )}
-          <div className="min-w-0">
-            <h2 className="truncate text-base font-bold text-slate-900 dark:text-white sm:text-lg">
-              {companyName} Calendar (2026–2027)
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Major company holidays highlighted in red
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
-            {([2026, 2027] as const).map((y) => (
-              <button
-                key={y}
-                type="button"
-                onClick={() => {
-                  setYear(y);
-                  setSelectedHoliday(null);
-                }}
-                className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
-                  year === y
-                    ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white"
-                    : "text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                {y}
-              </button>
-            ))}
           </div>
 
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={goPrev}
-              disabled={!canGoPrev}
-              aria-label="Previous month"
-              className="rounded-xl border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <ChevronLeft className="size-4" />
-            </button>
-            <select
-              aria-label="Select month"
-              value={month}
-              onChange={(e) => {
-                setMonth(Number(e.target.value));
-                setSelectedHoliday(null);
-              }}
-              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            >
-              {MONTHS.map((mName, idx) => (
-                <option key={mName} value={idx}>
-                  {mName} {year}
-                </option>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="inline-flex rounded-2xl bg-white/10 p-1 backdrop-blur-sm ring-1 ring-white/15">
+              {([
+                { id: 2026 as const, label: "2026" },
+                { id: 2027 as const, label: "2027" },
+                { id: "both" as const, label: "2026–2027" },
+              ]).map((opt) => (
+                <button
+                  key={String(opt.id)}
+                  type="button"
+                  onClick={() => {
+                    setSelectedYear(opt.id);
+                    setSelectedHoliday(null);
+                  }}
+                  className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                    selectedYear === opt.id
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-200 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  {opt.label}
+                </button>
               ))}
-            </select>
-            <button
-              type="button"
-              onClick={goNext}
-              disabled={!canGoNext}
-              aria-label="Next month"
-              className="rounded-xl border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <ChevronRight className="size-4" />
-            </button>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Main Content: Calendar Grid + Major Holidays Key */}
-      <div className={`mt-4 grid grid-cols-1 gap-4 ${compact ? "lg:grid-cols-12" : "lg:grid-cols-12"}`}>
-        <div className="lg:col-span-8">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-sm font-bold text-slate-900 dark:text-white">
-              {MONTHS[month]} {year}
+      {/* Selected Holiday Detail Bar */}
+      {selectedHoliday ? (
+        <div className="mx-4 mt-4 flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-gradient-to-r from-red-50 to-rose-50 px-4 py-2.5 text-xs text-red-900 shadow-xs dark:border-red-900/50 dark:from-red-950/50 dark:to-rose-950/30 dark:text-red-100 sm:mx-6">
+          <div className="flex items-center gap-2.5">
+            <span className="size-2.5 shrink-0 rounded-full bg-red-600 shadow-xs shadow-red-600/50" />
+            <span>
+              <strong className="font-bold">{selectedHoliday.name}</strong>
+              <span className="mx-1.5 text-red-400">·</span>
+              {formatHolidayDate(selectedHoliday.date)}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-red-600 dark:text-red-400">
-              <span className="inline-block size-2.5 rounded-full bg-red-600" />
-              Main Holiday
-            </span>
           </div>
-
-          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold uppercase tracking-wide text-slate-400 sm:gap-1.5">
-            {WEEKDAYS.map((w) => (
-              <div key={w} className="py-1">
-                {w}
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-1 grid grid-cols-7 gap-1 sm:gap-1.5">
-            {cells.map((cell, idx) => {
-              if (!cell.day || !cell.iso) {
-                return <div key={`empty-${idx}`} className="h-10 rounded-xl sm:h-12" />;
-              }
-
-              const isToday = cell.iso === todayIso;
-              const isHoliday = Boolean(cell.holiday);
-              const isSelected = selectedHoliday?.date === cell.iso;
-
-              return (
-                <button
-                  key={cell.iso}
-                  type="button"
-                  title={cell.holiday ? `${cell.holiday.name} (${formatHolidayDate(cell.iso)})` : cell.iso}
-                  onClick={() => {
-                    if (cell.holiday) setSelectedHoliday(cell.holiday);
-                    else setSelectedHoliday(null);
-                  }}
-                  className={`flex h-10 flex-col items-center justify-center rounded-xl text-xs font-semibold transition sm:h-12 ${
-                    isHoliday
-                      ? `bg-red-600 text-white shadow-sm hover:bg-red-700 ${
-                          isSelected ? "ring-2 ring-red-400 ring-offset-2 dark:ring-offset-slate-900" : ""
-                        }`
-                      : isToday
-                        ? "border-2 border-cyan-500 bg-cyan-50 text-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-200"
-                        : "border border-slate-100 bg-slate-50/70 text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-200 dark:hover:bg-slate-800"
-                  }`}
-                >
-                  <span>{cell.day}</span>
-                  {cell.holiday ? (
-                    <span className="hidden max-w-full truncate px-1 text-[9px] font-bold leading-tight text-red-100 sm:block">
-                      {cell.holiday.name}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-
-          {selectedHoliday || monthHolidays.length > 0 ? (
-            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50/80 px-3 py-2 text-xs text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200">
-              {selectedHoliday ? (
-                <span>
-                  <strong>{selectedHoliday.name}</strong> — {formatHolidayDate(selectedHoliday.date)}
-                </span>
-              ) : (
-                <span>
-                  This month:{" "}
-                  {monthHolidays
-                    .map((h) => `${h.name} (${formatHolidayDate(h.date)})`)
-                    .join(" • ")}
-                </span>
-              )}
-            </div>
-          ) : null}
+          <button
+            type="button"
+            onClick={() => setSelectedHoliday(null)}
+            aria-label="Dismiss selected holiday"
+            className="rounded-lg p-1 text-red-500 transition hover:bg-red-100 hover:text-red-700 dark:hover:bg-red-900/40"
+          >
+            <X className="size-4" />
+          </button>
         </div>
+      ) : null}
 
-        {/* Major Holidays List for Selected Year */}
-        <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50 lg:col-span-4">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Major Holidays ({year})
-          </p>
-          <div className="mt-2.5 space-y-1.5">
-            {yearHolidays.map((h) => {
-              const mIdx = Number(h.date.slice(5, 7)) - 1;
-              const isCurrentMonth = mIdx === month;
-              return (
-                <button
-                  key={h.date}
-                  type="button"
-                  onClick={() => {
-                    setMonth(mIdx);
-                    setSelectedHoliday(h);
-                  }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
-                    isCurrentMonth
-                      ? "bg-red-600 text-white shadow-xs"
-                      : "bg-white text-slate-700 ring-1 ring-slate-200/80 hover:bg-red-50 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-800 dark:hover:bg-red-950/30"
-                  }`}
-                >
-                  <span className="truncate font-semibold">{h.name}</span>
-                  <span
-                    className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ${
+      {/* Full Multi-Month Grid */}
+      <div className="space-y-7 p-4 sm:p-6">
+        {yearsToRender.map((yr) => (
+          <div key={yr} className="space-y-4">
+            {selectedYear === "both" ? (
+              <div className="flex items-center gap-3">
+                <span className="rounded-xl bg-gradient-to-r from-slate-900 to-cyan-900 px-3.5 py-1 text-xs font-extrabold tracking-wider text-white shadow-xs dark:from-cyan-500 dark:to-blue-600">
+                  {yr}
+                </span>
+                <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+              </div>
+            ) : null}
+
+            <div className={`grid gap-4 ${gridCols}`}>
+              {MONTHS.map((mName, mIdx) => {
+                const cells = buildMonthCells(yr, mIdx);
+                const ymKey = `${yr}-${pad2(mIdx + 1)}`;
+                const isCurrentMonth = ymKey === currentYearMonth;
+                const monthHolidays = MAJOR_HOLIDAYS.filter((h) => h.date.startsWith(`${ymKey}-`));
+
+                return (
+                  <article
+                    key={ymKey}
+                    className={`group flex flex-col overflow-hidden rounded-2xl border bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md dark:bg-slate-900 ${
                       isCurrentMonth
-                        ? "bg-red-700 text-white"
-                        : "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
+                        ? "border-cyan-400/80 ring-2 ring-cyan-500/20 dark:border-cyan-500/60"
+                        : "border-slate-200/85 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700"
                     }`}
                   >
-                    {formatHolidayDate(h.date)}
-                  </span>
-                </button>
-              );
-            })}
+                    {/* Stylish Month Card Header */}
+                    <div
+                      className={`relative flex items-center justify-between border-b px-4 py-3 ${
+                        isCurrentMonth
+                          ? "border-cyan-100 bg-gradient-to-r from-cyan-500/12 via-cyan-50/70 to-white dark:border-cyan-900/50 dark:from-cyan-950/50 dark:via-slate-900 dark:to-slate-900"
+                          : "border-slate-100 bg-gradient-to-r from-slate-50 via-white to-slate-50/70 dark:border-slate-800 dark:from-slate-800/40 dark:via-slate-900 dark:to-slate-900"
+                      }`}
+                    >
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-mono text-[11px] font-bold text-slate-300 dark:text-slate-600">
+                          {pad2(mIdx + 1)}
+                        </span>
+                        <h3 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white">
+                          {mName}
+                        </h3>
+                        <span className="text-[11px] font-semibold text-slate-400">
+                          {yr}
+                        </span>
+                      </div>
+
+                      {isCurrentMonth ? (
+                        <span className="rounded-full bg-cyan-600 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
+                          Now
+                        </span>
+                      ) : monthHolidays.length > 0 ? (
+                        <span
+                          className="size-2 rounded-full bg-red-600 ring-4 ring-red-500/15"
+                          title={monthHolidays.map((h) => h.name).join(", ")}
+                        />
+                      ) : null}
+                    </div>
+
+                    {/* Calendar Matrix */}
+                    <div className="flex-1 p-3.5">
+                      <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold uppercase tracking-wider">
+                        {WEEKDAYS.map((w, idx) => (
+                          <div
+                            key={w}
+                            className={`pb-1.5 ${
+                              idx === 0
+                                ? "text-rose-400 dark:text-rose-400/80"
+                                : "text-slate-400 dark:text-slate-500"
+                            }`}
+                          >
+                            {w.slice(0, 2)}
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-7 gap-1 tabular-nums">
+                        {cells.map((cell, cIdx) => {
+                          if (!cell.day || !cell.iso) {
+                            return <div key={`e-${cIdx}`} className="h-8" />;
+                          }
+                          const isHoliday = Boolean(cell.holiday);
+                          const isToday = cell.iso === todayIso;
+                          const isSelected = selectedHoliday?.date === cell.iso;
+
+                          return (
+                            <button
+                              key={cell.iso}
+                              type="button"
+                              title={
+                                cell.holiday
+                                  ? `${cell.holiday.name} (${formatHolidayDate(cell.iso)})`
+                                  : cell.iso
+                              }
+                              onClick={() => {
+                                if (cell.holiday) setSelectedHoliday(cell.holiday);
+                                else setSelectedHoliday(null);
+                              }}
+                              className={`flex h-8 w-full items-center justify-center rounded-xl text-xs transition ${
+                                isHoliday
+                                  ? `bg-gradient-to-br from-rose-500 to-red-600 font-bold text-white shadow-sm shadow-red-600/25 hover:scale-105 hover:from-rose-600 hover:to-red-700 ${
+                                      isSelected
+                                        ? "ring-2 ring-red-400 ring-offset-2 dark:ring-offset-slate-900"
+                                        : ""
+                                    }`
+                                  : isToday
+                                    ? "bg-cyan-50 font-extrabold text-cyan-700 ring-2 ring-cyan-500 shadow-xs dark:bg-cyan-950/60 dark:text-cyan-300"
+                                    : cell.isSunday
+                                      ? "font-medium text-rose-500/80 hover:bg-rose-50/70 dark:text-rose-400/80 dark:hover:bg-slate-800/80"
+                                      : "font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                              }`}
+                            >
+                              {cell.day}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {monthHolidays.length > 0 ? (
+                        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
+                          {monthHolidays.map((h) => (
+                            <button
+                              key={h.date}
+                              type="button"
+                              onClick={() => setSelectedHoliday(h)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700 ring-1 ring-red-200/70 transition hover:bg-red-100 dark:bg-red-950/50 dark:text-red-300 dark:ring-red-900/60"
+                            >
+                              <span className="size-1.5 rounded-full bg-red-600" />
+                              <span>{Number(h.date.slice(8, 10))}</span>
+                              <span>{h.name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        ))}
       </div>
     </section>
   );

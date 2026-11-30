@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { CompanyHolidayCalendar } from "@/components/CompanyHolidayCalendar";
 import { Breadcrumb } from "@/components/modules/Breadcrumb";
 import { PageShell, btnPrimary, btnSecondary } from "@/components/modules/DataTable";
 import { moduleBreadcrumbs, MODULE_REGISTRY } from "@/lib/navigation";
@@ -83,6 +84,11 @@ export default function NotificationsPage() {
             Mark all read
           </button>
         ) : undefined
+      }
+      headerExtra={
+        <div className="mb-6">
+          <CompanyHolidayCalendar compact />
+        </div>
       }
     >
       {loading ? (

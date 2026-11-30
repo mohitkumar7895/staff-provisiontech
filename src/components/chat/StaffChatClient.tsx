@@ -26,6 +26,7 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { AdminChatControlModal } from "@/components/chat/AdminChatControlModal";
+import { ConfirmDialog } from "@/components/modules/ConfirmDialog";
 import { fetchJsonCached, getCachedJson, setCachedJson } from "@/lib/clientDataCache";
 import { clearSessionCache } from "@/lib/clientSession";
 import type { PublicChatProfile } from "@/lib/chat";
@@ -129,6 +130,7 @@ export function StaffChatClient() {
   const [msgLoading, setMsgLoading] = useState(false);
 
   const [search, setSearch] = useState("");
+  const [sidebarTab, setSidebarTab] = useState<"all" | "chats" | "employees">("all");
   const [composer, setComposer] = useState("");
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -140,6 +142,9 @@ export function StaffChatClient() {
   const [groupTitle, setGroupTitle] = useState("");
   const [groupMembers, setGroupMembers] = useState<string[]>([]);
   const [showAdminModal, setShowAdminModal] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<
+    { type: "message" | "conversation"; id: string } | null
+  >(null);
   const [soundOn, setSoundOn] = useState(true);
   const prevUnreadRef = useRef<number>(0);
 
@@ -262,6 +267,17 @@ export function StaffChatClient() {
   );
 
   const startDirectChat = async (target: PublicChatProfile) => {
+    const existing = conversations.find(
+      (c) =>
+        c.type === "direct" &&
+        c.isMember &&
+        c.participants.some((p) => p.id === target.id),
+    );
+    if (existing) {
+      setShowNewChat(false);
+      setActiveConvId(existing.id);
+      return;
+    }
     try {
       const res = await fetch("/api/chat/conversations", {
         method: "POST",
@@ -271,8 +287,8 @@ export function StaffChatClient() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to open chat");
       setShowNewChat(false);
-      await loadBootstrap({ force: true, silent: true });
       setActiveConvId(data.conversationId);
+      await loadBootstrap({ force: true, silent: true });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not open chat");
     }
@@ -386,7 +402,7 @@ export function StaffChatClient() {
     }
   };
 
-  const deleteMessage = async (msgId: string) => {
+  const performDeleteMessage = async (msgId: string) => {
     setMessages((prev) =>
       prev.map((m) => (m.id === msgId ? { ...m, deleted: true, body: "This message was removed", attachmentUrl: "" } : m)),
     );
@@ -400,9 +416,8 @@ export function StaffChatClient() {
     }
   };
 
-  const deleteConversation = async (convId: string) => {
+  const performDeleteConversation = async (convId: string) => {
     if (!isAdmin) return;
-    if (!window.confirm("Delete this entire conversation for everyone?")) return;
     try {
       const res = await fetch(`/api/chat/conversations?id=${encodeURIComponent(convId)}`, {
         method: "DELETE",
@@ -413,6 +428,17 @@ export function StaffChatClient() {
       void loadBootstrap({ force: true, silent: true });
     } catch {
       toast.error("Failed to delete conversation");
+    }
+  };
+
+  const confirmDeleteAction = async () => {
+    const target = confirmDelete;
+    setConfirmDelete(null);
+    if (!target) return;
+    if (target.type === "message") {
+      await performDeleteMessage(target.id);
+    } else {
+      await performDeleteConversation(target.id);
     }
   };
 
@@ -435,10 +461,28 @@ export function StaffChatClient() {
       return (
         p.displayName.toLowerCase().includes(q) ||
         p.chatCode.toLowerCase().includes(q) ||
-        p.department.toLowerCase().includes(q)
+        p.department.toLowerCase().includes(q) ||
+        p.role.toLowerCase().includes(q)
       );
     });
   }, [directory, me?.id, search]);
+
+  const directConvPeerIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const c of conversations) {
+      if (c.type === "direct" && c.isMember) {
+        for (const p of c.participants) {
+          if (p.id !== me?.id) ids.add(p.id);
+        }
+      }
+    }
+    return ids;
+  }, [conversations, me?.id]);
+
+  const remainingDirectory = useMemo(
+    () => filteredDirectory.filter((p) => !directConvPeerIds.has(p.id)),
+    [filteredDirectory, directConvPeerIds],
+  );
 
   const canCreateGroup = isAdmin || (me?.canCreateGroup ?? true);
   const canUploadFiles = isAdmin || (me?.canUploadFiles ?? true);
@@ -568,9 +612,45 @@ export function StaffChatClient() {
                 className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-9 text-xs outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
               />
             </div>
+
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800/80">
+              <button
+                type="button"
+                onClick={() => setSidebarTab("all")}
+                className={`rounded-lg py-1 text-[11px] font-bold transition ${
+                  sidebarTab === "all"
+                    ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white"
+                    : "text-slate-600 dark:text-slate-400"
+                }`}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidebarTab("chats")}
+                className={`rounded-lg py-1 text-[11px] font-bold transition ${
+                  sidebarTab === "chats"
+                    ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white"
+                    : "text-slate-600 dark:text-slate-400"
+                }`}
+              >
+                Chats ({conversations.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidebarTab("employees")}
+                className={`rounded-lg py-1 text-[11px] font-bold transition ${
+                  sidebarTab === "employees"
+                    ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white"
+                    : "text-slate-600 dark:text-slate-400"
+                }`}
+              >
+                Employees ({directory.filter((p) => p.id !== me?.id).length})
+              </button>
+            </div>
           </div>
 
-          {/* Conversation List + Quick Directory */}
+          {/* Conversation List + Complete Employee Directory */}
           <div className="custom-scrollbar flex-1 overflow-y-auto">
             {loading ? (
               <div className="space-y-2 p-3">
@@ -578,104 +658,175 @@ export function StaffChatClient() {
                   <div key={i} className="h-14 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
                 ))}
               </div>
-            ) : (
-              <>
-                {filteredConversations.map((c) => {
-                  const active = c.id === activeConvId;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setActiveConvId(c.id)}
-                      className={`flex w-full items-center gap-3 border-b border-slate-100 px-3.5 py-3 text-left transition dark:border-slate-800/70 ${
-                        active
-                          ? "bg-cyan-50/90 dark:bg-cyan-950/30"
-                          : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                      }`}
-                    >
-                      <div className="relative shrink-0">
-                        <div
-                          className="flex size-11 items-center justify-center rounded-full text-sm font-bold text-white"
-                          style={{ backgroundColor: c.avatarColor }}
-                        >
-                          {c.type === "group" ? (
-                            <Users className="size-5" />
-                          ) : (
-                            c.title.charAt(0).toUpperCase()
-                          )}
-                        </div>
-                        {c.peerOnline ? (
-                          <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900" />
-                        ) : null}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">
-                              {c.title}
-                            </span>
-                            {c.peerCode ? (
-                              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                {c.peerCode}
-                              </span>
-                            ) : null}
-                          </div>
-                          <span className="shrink-0 text-[10px] text-slate-400">
-                            {formatTime(c.lastMessageAt)}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 flex items-center justify-between gap-2">
-                          <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                            {c.lastMessageText || "Tap to start chatting"}
-                          </p>
-                          {c.unreadCount > 0 ? (
-                            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-[10px] font-bold text-white">
-                              {c.unreadCount}
-                            </span>
-                          ) : null}
-                        </div>
-                        {scope === "all" && !c.isMember ? (
-                          <p className="mt-0.5 text-[10px] font-semibold text-cyan-600 dark:text-cyan-400">
-                            {c.participants.map((p) => p.chatCode).join(" ↔ ")}
-                          </p>
-                        ) : null}
-                      </div>
-                    </button>
-                  );
-                })}
-
-                {/* Quick start chat by Employee ID */}
-                {(search.trim() || filteredConversations.length === 0) && filteredDirectory.length > 0 ? (
-                  <div className="p-3">
-                    <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Start chat by Employee ID
-                    </p>
-                    <div className="space-y-1">
-                      {filteredDirectory.slice(0, 12).map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => startDirectChat(p)}
-                          className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
-                        >
-                          <div className="flex items-center gap-2.5">
+            ) : sidebarTab === "employees" ? (
+              filteredDirectory.length > 0 ? (
+                <div className="p-2.5 space-y-1">
+                  <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    All Employees ({filteredDirectory.length})
+                  </p>
+                  {filteredDirectory.map((p) => {
+                    const hasChat = directConvPeerIds.has(p.id);
+                    const isActivePeer = activeConv?.participants.some((pt) => pt.id === p.id) && activeConv.type === "direct";
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => void startDirectChat(p)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2.5 text-left transition ${
+                          isActivePeer
+                            ? "bg-cyan-50/90 dark:bg-cyan-950/30"
+                            : "hover:bg-slate-100 dark:hover:bg-slate-800"
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <div className="relative shrink-0">
                             <span
-                              className="flex size-8 items-center justify-center rounded-full text-xs font-bold text-white"
+                              className="flex size-9 items-center justify-center rounded-full text-xs font-bold text-white"
                               style={{ backgroundColor: p.avatarColor }}
                             >
                               {p.displayName.charAt(0).toUpperCase()}
                             </span>
-                            <div>
-                              <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                            {p.isOnline ? (
+                              <span className="absolute right-0 bottom-0 size-2.5 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900" />
+                            ) : null}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                              {p.displayName}
+                            </p>
+                            <p className="truncate text-[10px] text-slate-500">
+                              {p.chatCode} · {p.department || p.role}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-bold ${
+                            hasChat
+                              ? "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300"
+                              : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                          }`}
+                        >
+                          {hasChat ? "Open" : "Chat"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  No matching employees found.
+                </div>
+              )
+            ) : (
+              <>
+                {filteredConversations.length > 0 ? (
+                  <div>
+                    <p className="border-b border-slate-100 bg-slate-50/60 px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:border-slate-800/70 dark:bg-slate-950/40">
+                      Recent Chats ({filteredConversations.length})
+                    </p>
+                    {filteredConversations.map((c) => {
+                      const active = c.id === activeConvId;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setActiveConvId(c.id)}
+                          className={`flex w-full items-center gap-3 border-b border-slate-100 px-3.5 py-3 text-left transition dark:border-slate-800/70 ${
+                            active
+                              ? "bg-cyan-50/90 dark:bg-cyan-950/30"
+                              : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                          }`}
+                        >
+                          <div className="relative shrink-0">
+                            <div
+                              className="flex size-11 items-center justify-center rounded-full text-sm font-bold text-white"
+                              style={{ backgroundColor: c.avatarColor }}
+                            >
+                              {c.type === "group" ? (
+                                <Users className="size-5" />
+                              ) : (
+                                c.title.charAt(0).toUpperCase()
+                              )}
+                            </div>
+                            {c.peerOnline ? (
+                              <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900" />
+                            ) : null}
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                                  {c.title}
+                                </span>
+                                {c.peerCode ? (
+                                  <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                    {c.peerCode}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <span className="shrink-0 text-[10px] text-slate-400">
+                                {formatTime(c.lastMessageAt)}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 flex items-center justify-between gap-2">
+                              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                                {c.lastMessageText || "Tap to start chatting"}
+                              </p>
+                              {c.unreadCount > 0 ? (
+                                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-[10px] font-bold text-white">
+                                  {c.unreadCount}
+                                </span>
+                              ) : null}
+                            </div>
+                            {scope === "all" && !c.isMember ? (
+                              <p className="mt-0.5 text-[10px] font-semibold text-cyan-600 dark:text-cyan-400">
+                                {c.participants.map((p) => p.chatCode).join(" ↔ ")}
+                              </p>
+                            ) : null}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
+                {/* Always show all remaining employees so clicking one never hides the rest */}
+                {sidebarTab === "all" && remainingDirectory.length > 0 ? (
+                  <div className="p-2.5">
+                    <p className="mb-1.5 px-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      All Employees ({remainingDirectory.length})
+                    </p>
+                    <div className="space-y-1">
+                      {remainingDirectory.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => void startDirectChat(p)}
+                          className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="relative shrink-0">
+                              <span
+                                className="flex size-8 items-center justify-center rounded-full text-xs font-bold text-white"
+                                style={{ backgroundColor: p.avatarColor }}
+                              >
+                                {p.displayName.charAt(0).toUpperCase()}
+                              </span>
+                              {p.isOnline ? (
+                                <span className="absolute right-0 bottom-0 size-2.5 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900" />
+                              ) : null}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
                                 {p.displayName}
                               </p>
-                              <p className="text-[10px] text-slate-500">
-                                {p.chatCode} · {p.role}
+                              <p className="truncate text-[10px] text-slate-500">
+                                {p.chatCode} · {p.department || p.role}
                               </p>
                             </div>
                           </div>
-                          <span className="rounded-lg bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                          <span className="shrink-0 rounded-lg bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                             Chat
                           </span>
                         </button>
@@ -684,9 +835,12 @@ export function StaffChatClient() {
                   </div>
                 ) : null}
 
-                {filteredConversations.length === 0 && filteredDirectory.length === 0 ? (
+                {filteredConversations.length === 0 &&
+                (sidebarTab === "chats" || remainingDirectory.length === 0) ? (
                   <div className="p-8 text-center text-xs text-slate-500">
-                    No colleagues found yet.{" "}
+                    {sidebarTab === "chats"
+                      ? "No conversations yet. Switch to All or Employees to start chatting."
+                      : "No colleagues found yet."}{" "}
                     {isAdmin ? "Click the Shield icon above to add employees & send links." : ""}
                   </div>
                 ) : null}
@@ -783,7 +937,7 @@ export function StaffChatClient() {
                 {isAdmin ? (
                   <button
                     type="button"
-                    onClick={() => deleteConversation(activeConv.id)}
+                    onClick={() => setConfirmDelete({ type: "conversation", id: activeConv.id })}
                     className="inline-flex items-center gap-1 rounded-xl border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-950/30"
                     title="Admin: Delete entire conversation"
                   >
@@ -799,7 +953,7 @@ export function StaffChatClient() {
                   <p className="py-12 text-center text-xs text-slate-500">Loading messages…</p>
                 ) : messages.length === 0 ? (
                   <div className="mx-auto my-8 max-w-xs rounded-2xl bg-white/80 px-4 py-3 text-center text-xs text-slate-600 shadow-xs dark:bg-slate-800/80 dark:text-slate-300">
-                    Say hello! Messages here are saved in your company MySQL database.
+                    Say hello to start chatting.
                   </div>
                 ) : (
                   messages.map((m, idx) => {
@@ -884,7 +1038,7 @@ export function StaffChatClient() {
                                   {mine || isAdmin ? (
                                     <button
                                       type="button"
-                                      onClick={() => deleteMessage(m.id)}
+                                      onClick={() => setConfirmDelete({ type: "message", id: m.id })}
                                       className="rounded p-0.5 text-slate-600 hover:bg-black/10 hover:text-rose-600 dark:text-slate-300"
                                       title="Delete message"
                                     >
@@ -1124,6 +1278,21 @@ export function StaffChatClient() {
           onChanged={() => void loadBootstrap({ force: true, silent: true })}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        title="Are you sure you want to delete?"
+        message={
+          confirmDelete?.type === "conversation"
+            ? "This will delete the entire conversation for everyone."
+            : "This will permanently remove this message from the chat."
+        }
+        danger
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        onConfirm={() => void confirmDeleteAction()}
+        onCancel={() => setConfirmDelete(null)}
+      />
     </div>
   );
 }

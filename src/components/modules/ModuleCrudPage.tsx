@@ -421,7 +421,7 @@ export function ModuleCrudPage<T extends Record<string, unknown>>({
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Delete record?"
+        title="Are you sure you want to delete?"
         message="This will soft-delete the record."
         danger
         confirmLabel="Delete"

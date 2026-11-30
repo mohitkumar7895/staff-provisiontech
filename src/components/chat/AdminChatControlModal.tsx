@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import type { AdminChatProfile, ContactMode } from "@/lib/chat";
+import { ConfirmDialog } from "@/components/modules/ConfirmDialog";
 import { btnPrimary, btnSecondary, formInput, formSelect } from "@/components/ui/FormUi";
 
 type Props = {
@@ -102,6 +103,7 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
   const [editPin, setEditPin] = useState("");
   const [editClearPin, setEditClearPin] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<AdminChatProfile | null>(null);
 
   const loadProfiles = useCallback(async (sync = false) => {
     setLoading(true);
@@ -522,8 +524,14 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
     }
   };
 
-  const removeProfile = async (p: AdminChatProfile) => {
-    if (!window.confirm(`Remove ${p.displayName} (${p.chatCode}) from StaffChat?`)) return;
+  const removeProfile = (p: AdminChatProfile) => {
+    setRemoveTarget(p);
+  };
+
+  const confirmRemoveProfile = async () => {
+    const p = removeTarget;
+    if (!p) return;
+    setRemoveTarget(null);
     const prev = profiles;
     setProfiles((curr) => curr.filter((x) => x.id !== p.id));
     try {
@@ -1848,6 +1856,21 @@ export function AdminChatControlModal({ open, onClose, onChanged }: Props) {
           </div>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={!!removeTarget}
+        title="Are you sure you want to delete?"
+        message={
+          removeTarget
+            ? `Remove ${removeTarget.displayName} (${removeTarget.chatCode}) from StaffChat?`
+            : ""
+        }
+        danger
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        onConfirm={() => void confirmRemoveProfile()}
+        onCancel={() => setRemoveTarget(null)}
+      />
     </div>
   );
 }

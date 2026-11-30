@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useDeferredValue } from "react";
 import type { Employee } from "@/types/employee";
+import toast from "react-hot-toast";
+import { ConfirmDialog } from "@/components/modules/ConfirmDialog";
 import { TableSkeleton } from "@/components/SkeletonLoader";
 import { fetchJsonCached, getCachedJson, invalidateCachedUrl } from "@/lib/clientDataCache";
 
@@ -17,6 +19,7 @@ export default function EmployeesPage() {
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [showUnassigned, setShowUnassigned] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const url = showUnassigned
@@ -67,16 +70,23 @@ export default function EmployeesPage() {
     );
   }, [items]);
 
-  async function onDelete(id: string) {
-    if (!window.confirm("Delete this employee?")) return;
+  function onDelete(id: string) {
+    setDeleteTargetId(id);
+  }
+
+  async function confirmDelete() {
+    const id = deleteTargetId;
+    if (!id) return;
+    setDeleteTargetId(null);
 
     const res = await fetch(`/api/employees/${id}`, { method: "DELETE" });
     const data = (await res.json()) as { error?: string };
     if (!res.ok) {
-      window.alert(data.error || "Delete failed");
+      toast.error(data.error || "Delete failed");
       return;
     }
 
+    toast.success("Employee deleted");
     setItems((prev) => prev.filter((item) => item._id !== id));
     invalidateCachedUrl("/api/employees");
   }
@@ -218,6 +228,17 @@ export default function EmployeesPage() {
           </div>
         ) : null}
       </div>
+
+      <ConfirmDialog
+        open={!!deleteTargetId}
+        title="Are you sure you want to delete?"
+        message="This will permanently remove this employee record."
+        danger
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleteTargetId(null)}
+      />
     </div>
   );
 }

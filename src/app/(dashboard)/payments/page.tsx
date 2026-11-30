@@ -1284,7 +1284,7 @@ export default function PaymentsPage() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Delete payment record?"
+        title="Are you sure you want to delete?"
         message="This will soft-delete the payment record."
         danger
         confirmLabel="Delete"

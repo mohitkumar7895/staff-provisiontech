@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { useAuth } from "@/components/AuthProvider";
 import { IClient, ClientStatus } from "@/types/client";
 import { ClientFormModal } from "./ClientFormModal";
+import { ConfirmDialog } from "./modules/ConfirmDialog";
 import { TableSkeleton } from "@/components/SkeletonLoader";
 import { useDebouncedValue } from "@/lib/hooks/useDebouncedValue";
 import { btnPrimary, btnSecondary, formInput, formSelect } from "@/components/ui/FormUi";
@@ -62,6 +63,7 @@ export default function ClientManagementClient() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<IClient | null>(null);
   const [viewClient, setViewClient] = useState<CustomerRow | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   type ClientListPayload = {
     items: CustomerRow[];
@@ -142,8 +144,14 @@ export default function ClientManagementClient() {
     return () => abortRef.current?.abort();
   }, [page, debouncedSearch, statusFilter, staffFilter, load]);
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm("Delete this customer record?")) return;
+  const handleDelete = (id: string) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDelete = async () => {
+    const id = deleteTargetId;
+    if (!id) return;
+    setDeleteTargetId(null);
     const prevItems = items;
     setItems((curr) => curr.filter((row) => row._id !== id));
     if (viewClient?._id === id) setViewClient(null);
@@ -362,6 +370,17 @@ export default function ClientManagementClient() {
       {viewClient ? (
         <CustomerViewModal client={viewClient} onClose={() => setViewClient(null)} onEdit={() => openEdit(viewClient)} />
       ) : null}
+
+      <ConfirmDialog
+        open={!!deleteTargetId}
+        title="Are you sure you want to delete?"
+        message="This will permanently delete this customer record."
+        danger
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleteTargetId(null)}
+      />
     </div>
   );
 }

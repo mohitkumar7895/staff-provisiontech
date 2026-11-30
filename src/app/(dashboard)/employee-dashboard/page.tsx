@@ -5,7 +5,6 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
-import { CompanyHolidayCalendar } from "@/components/CompanyHolidayCalendar";
 import { fetchJsonCached, getCachedJson, invalidateCachedUrl } from "@/lib/clientDataCache";
 import { Breadcrumb } from "@/components/modules/Breadcrumb";
 import {
@@ -360,8 +359,6 @@ export default function EmployeeDashboardPage() {
         </section>
 
         <SalesWidget employeeId={employeeId} />
-
-        <CompanyHolidayCalendar />
       </div>
 
       {editing ? (

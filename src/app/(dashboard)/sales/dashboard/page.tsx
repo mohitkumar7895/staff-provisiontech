@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuth } from "@/components/AuthProvider";
-import { CompanyHolidayCalendar } from "@/components/CompanyHolidayCalendar";
 import { Breadcrumb } from "@/components/modules/Breadcrumb";
 import { StatusBadge, btnPrimary, btnSecondary, formSelect } from "@/components/modules/DataTable";
 import { fetchJsonCached, getCachedJson } from "@/lib/clientDataCache";
@@ -663,8 +662,6 @@ export default function SalesDashboardPage() {
                 </section>
               </>
             )}
-
-            <CompanyHolidayCalendar />
           </>
         )}
       </div>

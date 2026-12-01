@@ -11,6 +11,7 @@ import Employee from "@/models/Employee";
 export type SalesStats = {
   customers: number;
   leads: number;
+  activeLeads: number;
   convertedLeads: number;
   salesValue: number;
   paymentsReceived: number;
@@ -50,13 +51,12 @@ export async function computeSalesStats(
     ...dateFilter,
   };
 
-  const clientIds = (
-    await Client.find({ assignedStaffId: employeeId, deletedAt: null })
-      .select("_id")
-      .lean()
-  ).map((c) => c._id);
+  const assignedClients = await Client.find({ assignedStaffId: employeeId, deletedAt: null })
+    .select("_id domainDetails createdAt")
+    .lean();
+  const clientIds = assignedClients.map((c) => c._id);
 
-  const [customers, leads, convertedLeads, paymentAgg] = await Promise.all([
+  const [customers, leads, activeLeads, convertedLeads, payments] = await Promise.all([
     Client.countDocuments(clientFilter),
     Lead.countDocuments({
       assignedTo: employeeId,
@@ -66,45 +66,71 @@ export async function computeSalesStats(
     Lead.countDocuments({
       assignedTo: employeeId,
       deletedAt: null,
-      $or: [{ status: "Closed" }, { convertedClientId: { $ne: null } }],
+      convertedClientId: { $in: [null, ""] },
+      ...dateFilter,
+    }),
+    Lead.countDocuments({
+      assignedTo: employeeId,
+      deletedAt: null,
+      $or: [{ status: "Closed" }, { convertedClientId: { $nin: [null, ""] } }],
       ...dateFilter,
     }),
     clientIds.length
-      ? MarketingPayment.aggregate([
-          {
-            $match: {
-              clientId: { $in: clientIds },
-              deletedAt: null,
-              ...(period === "monthly"
-                ? { createdAt: { $gte: monthStart() } }
-                : {}),
-            },
-          },
-          {
-            $group: {
-              _id: null,
-              salesValue: { $sum: "$totalAmount" },
-              paymentsReceived: { $sum: "$paidAmount" },
-              paymentsDue: { $sum: "$dueAmount" },
-            },
-          },
-        ])
+      ? MarketingPayment.find({
+          clientId: { $in: clientIds },
+          deletedAt: null,
+          ...(period === "monthly" ? { createdAt: { $gte: monthStart() } } : {}),
+        }).lean()
       : Promise.resolve([]),
   ]);
 
-  const pay = paymentAgg[0] || {
-    salesValue: 0,
-    paymentsReceived: 0,
-    paymentsDue: 0,
-  };
+  const paymentsByClient = new Map<string, { total: number; paid: number; due: number }>();
+  for (const p of payments) {
+    const cid = String(p.clientId || "");
+    const curr = paymentsByClient.get(cid) || { total: 0, paid: 0, due: 0 };
+    curr.total += Number(p.totalAmount || 0);
+    curr.paid += Number(p.paidAmount || 0);
+    curr.due += Math.max(0, Number(p.dueAmount ?? 0));
+    paymentsByClient.set(cid, curr);
+  }
+
+  let salesValue = 0;
+  let paymentsReceived = 0;
+  let paymentsDue = 0;
+  const minDate = period === "monthly" ? monthStart().getTime() : 0;
+
+  for (const c of assignedClients) {
+    const cid = String(c._id);
+    const pAgg = paymentsByClient.get(cid);
+    if (pAgg) {
+      salesValue += pAgg.total;
+      paymentsReceived += pAgg.paid;
+      paymentsDue += pAgg.due;
+    } else {
+      const createdMs = c.createdAt ? new Date(c.createdAt as string | Date).getTime() : 0;
+      if (period !== "monthly" || createdMs >= minDate) {
+        const dd = (c.domainDetails || {}) as Record<string, unknown>;
+        const total = Number(dd.totalAmount || 0);
+        const rec = Number(dd.receivedAmount || 0);
+        const due =
+          dd.dueAmount !== undefined && dd.dueAmount !== null
+            ? Math.max(0, Number(dd.dueAmount))
+            : Math.max(0, total - rec);
+        salesValue += total;
+        paymentsReceived += rec;
+        paymentsDue += due;
+      }
+    }
+  }
 
   return {
     customers,
     leads,
+    activeLeads,
     convertedLeads,
-    salesValue: Number(pay.salesValue) || 0,
-    paymentsReceived: Number(pay.paymentsReceived) || 0,
-    paymentsDue: Number(pay.paymentsDue) || 0,
+    salesValue,
+    paymentsReceived,
+    paymentsDue,
   };
 }
 

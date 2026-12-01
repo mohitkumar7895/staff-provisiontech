@@ -12,6 +12,7 @@ import { fetchJsonCached, getCachedJson } from "@/lib/clientDataCache";
 type SalesStats = {
   customers: number;
   leads: number;
+  activeLeads?: number;
   convertedLeads: number;
   salesValue: number;
   paymentsReceived: number;
@@ -361,9 +362,9 @@ export default function SalesDashboardPage() {
                 <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
                   <StatCard label="Assigned Customers" value={String(stats.customers)} />
                   <StatCard
-                    label="Leads Assigned"
-                    value={String(stats.leads)}
-                    hint={`${stats.convertedLeads} converted`}
+                    label="Active Leads"
+                    value={String(stats.activeLeads ?? stats.leads)}
+                    hint={stats.convertedLeads > 0 ? `${stats.convertedLeads} moved to customers` : "Open leads"}
                   />
                   <StatCard label="Sales Value" value={money(stats.salesValue)} />
                   <StatCard label="Payment Received" value={money(stats.paymentsReceived)} />
@@ -541,7 +542,7 @@ export default function SalesDashboardPage() {
                                     {row.employeeName}
                                   </p>
                                   <p className="mt-0.5 text-xs text-slate-500">
-                                    {row.stats.customers} customers · {row.stats.leads} leads ({row.stats.convertedLeads} conv.)
+                                    {row.stats.customers} customers · {row.stats.activeLeads ?? row.stats.leads} active leads ({row.stats.convertedLeads} conv.)
                                   </p>
                                 </button>
                                 <Link
@@ -619,7 +620,7 @@ export default function SalesDashboardPage() {
                                   </td>
                                   <td className="px-4 py-3">{row.stats.customers}</td>
                                   <td className="px-4 py-3">
-                                    {row.stats.leads}
+                                    {row.stats.activeLeads ?? row.stats.leads}
                                     <span className="text-xs text-slate-400"> ({row.stats.convertedLeads} conv.)</span>
                                   </td>
                                   <td className="px-4 py-3">{money(row.stats.salesValue)}</td>

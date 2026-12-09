@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
 import { useAuth } from "@/components/AuthProvider";
+import { SalesDomainExpensePanel } from "@/components/modules/sales/SalesDomainExpensePanel";
 import { Breadcrumb } from "@/components/modules/Breadcrumb";
 import { StatusBadge, btnPrimary, btnSecondary, formSelect } from "@/components/modules/DataTable";
 import { fetchJsonCached, getCachedJson } from "@/lib/clientDataCache";
@@ -482,6 +483,11 @@ export default function SalesDashboardPage() {
                   </section>
                 </div>
 
+                <SalesDomainExpensePanel
+                  employeeId={requestedEmployeeId || undefined}
+                  employeeName={me?.employeeName}
+                />
+
                 <section>
                   <h2 className="mb-3 text-lg font-bold text-slate-900 dark:text-white">Prize Ladder</h2>
                   {me?.prizes?.length ? (
@@ -499,7 +505,7 @@ export default function SalesDashboardPage() {
               </>
             )}
 
-            {/* Admin / HR / TL team overview (when no specific employeeId selected) */}
+            {/* Admin / HR / TL team overview */}
             {isManager && !requestedEmployeeId && team && (
               <>
                 <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
@@ -661,6 +667,8 @@ export default function SalesDashboardPage() {
                     </>
                   )}
                 </section>
+
+                <SalesDomainExpensePanel showOwnerColumn />
               </>
             )}
           </>

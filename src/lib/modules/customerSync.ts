@@ -1,5 +1,6 @@
 import Client from "@/models/Client";
 import Domain from "@/models/modules/Domain";
+import { ensureDomainSchema } from "@/lib/modules/domainSchema";
 import MarketingPayment, { PaymentHistory } from "@/models/modules/MarketingPayment";
 
 /**
@@ -118,6 +119,7 @@ export async function syncClientPaymentAndDomain(
 
   const cleanDomain = (opts.domainName || "").trim();
   if (cleanDomain) {
+    await ensureDomainSchema();
     const existingDomain = await Domain.findOne({
       clientId,
       domainName: cleanDomain,

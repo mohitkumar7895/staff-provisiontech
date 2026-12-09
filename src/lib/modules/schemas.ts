@@ -182,16 +182,25 @@ export const purchaseSchema = z.object({
 });
 
 export const domainSchema = z.object({
-  clientId: z.string().optional(),
-  projectId: z.string().optional(),
-  domainName: z.string().trim().min(1),
+  clientId: z.string().optional().nullable(),
+  projectId: z.string().optional().nullable(),
+  employeeId: z.string().optional().nullable(),
+  employeeName: z.string().optional(),
+  domainName: z.string().trim().min(1, "Domain name is required"),
   registrar: z.string().optional(),
+  accountEmail: z.string().trim().optional(),
+  accountPassword: z.string().optional(),
+  cost: z.coerce.number().min(0).optional(),
+  purchasedBy: z.enum(["Company", "Client"]).optional(),
   purchaseDate: nullableDate,
   expiryDate: nullableDate,
+  hostingExpiryDate: nullableDate,
   renewalReminderDate: nullableDate,
   autoNotify: z.boolean().optional(),
+  status: z.string().optional(),
   hostingProvider: z.string().optional(),
   notes: z.string().optional(),
+  recordStaffExpense: z.boolean().optional(),
 });
 
 export const salarySchema = z.object({

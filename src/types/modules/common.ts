@@ -31,7 +31,11 @@ export type AuditAction =
   | "convert"
   | "assign"
   | "approve"
-  | "reject";
+  | "reject"
+  | "view"
+  | "download"
+  | "join"
+  | "record";
 
 export type ModuleName =
   | "sales"
@@ -51,7 +55,8 @@ export type ModuleName =
   | "salary"
   | "task"
   | "notification"
-  | "report";
+  | "report"
+  | "meeting";
 
 export type ActorInfo = {
   userId: string;

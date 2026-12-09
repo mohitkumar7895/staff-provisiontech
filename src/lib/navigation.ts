@@ -25,6 +25,8 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/dashboard", label: "Dashboard", description: "Summary, analytics & service KPIs", kind: "Tool", roles: ["Admin", "HR", "TL"] },
       { href: "/chat", label: "Team Chat", description: "WhatsApp-style staff chat by ID", kind: "Flow", roles: ["Admin", "HR", "TL", "Employee"] },
+      { href: "/meetings", label: "Meetings", description: "Video calls, links & recordings", kind: "Flow", roles: ["Admin", "HR", "TL", "Employee"] },
+      { href: "/admin/meetings", label: "Meeting Management", description: "All meetings, recordings & reports", kind: "Tool", roles: ["Admin", "HR"] },
       { href: "/sales/dashboard", label: "Sales Dashboard", description: "Sales, payments & prize progress", kind: "Tool", roles: ["Admin", "HR", "TL", "Employee"] },
       { href: "/employee-dashboard", label: "My Tasks", description: "Assigned tasks & updates", kind: "Flow", roles: ["Employee"] },
       { href: "/tl-dashboard", label: "TL Dashboard", description: "My team, tasks & progress", kind: "Flow", roles: ["TL"] },
@@ -194,6 +196,8 @@ export const MODULE_REGISTRY = {
   reports: { route: "/reports", api: "/api/reports", title: "Reports", section: "System" },
   employeeDashboard: { route: "/employee-dashboard", api: "/api/tasks", title: "My Dashboard", section: "Overview" },
   tlDashboard: { route: "/tl-dashboard", api: "/api/tl-dashboard", title: "TL Dashboard", section: "Overview" },
+  meetings: { route: "/meetings", api: "/api/meetings", title: "Meetings", section: "Overview" },
+  adminMeetings: { route: "/admin/meetings", api: "/api/admin/meetings", title: "Meeting Management", section: "Overview" },
   loginSessions: { route: "/login-sessions", api: "/api/login-sessions", title: "Login Sessions", section: "System" },
 } as const;
 

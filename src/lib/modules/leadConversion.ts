@@ -2,6 +2,7 @@ import connectDB, { executeSql, queryRows } from "@/lib/mysql";
 import Client from "@/models/Client";
 import Lead from "@/models/modules/Lead";
 import Domain from "@/models/modules/Domain";
+import { ensureDomainSchema } from "@/lib/modules/domainSchema";
 import MarketingPayment, { PaymentHistory } from "@/models/modules/MarketingPayment";
 import { CustomerActivity } from "@/models/modules/CustomerActivity";
 import { logAudit } from "@/lib/audit";
@@ -220,6 +221,7 @@ export async function ensureLeadConvertedToClient(
 
   // Auto-register Domain record if domainName was entered
   if (lead.domainName && String(lead.domainName).trim()) {
+    await ensureDomainSchema();
     const existingDomain = await Domain.findOne({
       clientId: client._id,
       domainName: String(lead.domainName).trim(),
@@ -228,6 +230,8 @@ export async function ensureLeadConvertedToClient(
     if (!existingDomain) {
       await Domain.create({
         clientId: client._id,
+        employeeId: client.assignedStaffId || user.userId,
+        employeeName: client.assignedStaffName || user.name || "",
         domainName: String(lead.domainName).trim(),
         registrar: lead.domainStatus || "",
         status: "Active",

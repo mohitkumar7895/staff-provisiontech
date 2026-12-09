@@ -1,5 +1,7 @@
+import { MEETING_TABLE_DDLS } from "@/lib/meetings/ddl";
+
 /**
- * Complete MySQL / MariaDB DDL for all 50 tables in the `staff` database.
+ * Complete MySQL / MariaDB DDL for all tables in the `staff` database.
  * Compatible with MariaDB 10.4+ (XAMPP) and MySQL 8.0+.
  */
 export const MYSQL_TABLE_DDLS: string[] = [
@@ -1093,4 +1095,5 @@ export const MYSQL_TABLE_DDLS: string[] = [
     KEY \`idx_chat_messages_conv_created\` (\`conversation_id\`, \`created_at\`),
     KEY \`idx_chat_messages_sender\` (\`sender_id\`)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  ...MEETING_TABLE_DDLS,
 ];

@@ -20,6 +20,7 @@ const MODULE_ROLES: Record<ModuleName, AccessRole[]> = {
   task: ["Admin", "HR", "TL", "Employee"],
   notification: ["Admin", "HR", "TL", "Employee"],
   report: ["Admin", "HR"],
+  meeting: ["Admin", "HR", "TL", "Employee"],
 };
 
 export function canAccessModule(role: AccessRole, module: ModuleName): boolean {

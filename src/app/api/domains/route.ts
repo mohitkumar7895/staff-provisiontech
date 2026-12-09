@@ -4,6 +4,7 @@ import { handleApiError, jsonError } from "@/lib/apiResponse";
 import { requireModuleAuth, mapDocs } from "@/lib/modules/apiHelpers";
 import { parseListQuery, buildSoftDeleteFilter, buildSort, paginated, skip } from "@/lib/modules/query";
 import { domainSchema } from "@/lib/modules/schemas";
+import { ensureDomainSchema } from "@/lib/modules/domainSchema";
 import { createNotification } from "@/lib/notifications";
 import Domain, { DomainHistory } from "@/models/modules/Domain";
 
@@ -11,7 +12,7 @@ export async function GET(request: Request) {
   const auth = await requireModuleAuth("domain");
   if ("error" in auth) return auth.error;
   try {
-    await connectDB();
+    await ensureDomainSchema();
     const q = parseListQuery(request.url);
     const url = new URL(request.url);
     const clientId = url.searchParams.get("clientId");
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
   try {
     const parsed = domainSchema.safeParse(await request.json());
     if (!parsed.success) return jsonError("Invalid domain data", 400);
-    await connectDB();
+    await ensureDomainSchema();
     const item = await Domain.create({ ...parsed.data, createdBy: auth.user.userId, updatedBy: auth.user.userId });
     await DomainHistory.create({ domainId: item._id, action: "created", details: item.domainName, changedBy: auth.user.userId });
     if (item.expiryDate) {

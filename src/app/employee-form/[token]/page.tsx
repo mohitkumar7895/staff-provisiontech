@@ -301,10 +301,6 @@ export default function PublicEmployeeFormPage() {
                 </div>
               </div>
               <div>
-                <label className={formLabel}>Offered Salary</label>
-                <input className={formInput} type="number" {...register("offeredSalary")} />
-              </div>
-              <div>
                 <label className={formLabel}>Interview Date</label>
                 <input className={formInput} type="date" {...register("interviewDate")} />
               </div>
@@ -414,56 +410,6 @@ export default function PublicEmployeeFormPage() {
               <div>
                 <label className={formLabel}>Permanent Address</label>
                 <textarea className={formInput} rows={3} {...register("permanentAddress")} />
-              </div>
-            </div>
-          </section>
-
-          {/* Account Details */}
-          <section className={formSection}>
-            <h2 className={formSectionTitle}>Account Details</h2>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label className={formLabel}>Account Holder Name</label>
-                <input className={formInput} {...register("accountHolderName")} />
-              </div>
-              <div>
-                <label className={formLabel}>Account Number</label>
-                <input className={formInput} {...register("accountNumber")} />
-              </div>
-              <div>
-                <label className={formLabel}>IFSC Code</label>
-                <input
-                  className={formInput}
-                  {...register("ifscCode")}
-                  maxLength={11}
-                  onInput={(e) => {
-                    const target = e.target as HTMLInputElement;
-                    target.value = target.value.toUpperCase();
-                  }}
-                />
-              </div>
-              <div>
-                <label className={formLabel}>Bank Name</label>
-                <input className={formInput} {...register("bankName")} />
-              </div>
-              <div>
-                <label className={formLabel}>Passbook Upload</label>
-                <input className={formInput} type="file" name="passbookFile" accept=".pdf,.jpg,.jpeg" />
-              </div>
-            </div>
-          </section>
-
-          {/* UPI Details */}
-          <section className={formSection}>
-            <h2 className={formSectionTitle}>UPI Details</h2>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label className={formLabel}>UPI ID</label>
-                <input className={formInput} placeholder="e.g. name@upi" {...register("upiId")} />
-              </div>
-              <div>
-                <label className={formLabel}>UPI Holder Name</label>
-                <input className={formInput} {...register("upiHolderName")} />
               </div>
             </div>
           </section>

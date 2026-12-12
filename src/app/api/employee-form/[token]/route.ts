@@ -142,7 +142,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       dob: values.dob || "",
       maritalStatus: values.maritalStatus || "Single",
       bloodGroup: values.bloodGroup || "",
-      offeredSalary: values.offeredSalary || 0,
+      offeredSalary: 0, // Default 0, will be set by admin later
       interviewDate: values.interviewDate || "",
       joiningDate: values.joiningDate || "",
       relationType: values.relationType || "Father",
@@ -152,12 +152,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
         permanentAddress: values.permanentAddress || "",
       },
       accountDetails: {
-        accountHolderName: values.accountHolderName || "",
-        accountNumber: values.accountNumber || "",
-        ifscCode: values.ifscCode || "",
-        bankName: values.bankName || "",
-        upiId: values.upiId || "",
-        upiHolderName: values.upiHolderName || "",
+        accountHolderName: "",
+        accountNumber: "",
+        ifscCode: "",
+        bankName: "",
+        upiId: "",
+        upiHolderName: "",
       },
       documents: {
         aadharNumber: values.aadharNumber || "",
@@ -217,15 +217,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
         passportPhoto,
         employeeId,
         "photo",
-      );
-    }
-
-    const passbookFile = formData.get("passbookFile");
-    if (passbookFile instanceof File && passbookFile.size > 0) {
-      created.documents.passbookFile = await saveUploadedFile(
-        passbookFile,
-        employeeId,
-        "passbook",
       );
     }
 

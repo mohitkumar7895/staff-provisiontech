@@ -172,7 +172,6 @@ export default function PublicEmployeeFormPage() {
         { name: "aadharFile" },
         { name: "panCardFile" },
         { name: "experienceLetter" },
-        { name: "passbookFile" },
         { name: "passportPhoto" },
       ];
 

@@ -20,6 +20,7 @@ export default function EmployeesPage() {
   const deferredQuery = useDeferredValue(query);
   const [showUnassigned, setShowUnassigned] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [generatingLink, setGeneratingLink] = useState(false);
 
   const load = useCallback(async () => {
     const url = showUnassigned
@@ -91,6 +92,29 @@ export default function EmployeesPage() {
     invalidateCachedUrl("/api/employees");
   }
 
+  async function generateFormLink() {
+    setGeneratingLink(true);
+    try {
+      const res = await fetch("/api/employee-form-links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expiresInHours: 24 }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to generate link");
+        return;
+      }
+
+      await navigator.clipboard.writeText(data.formUrl);
+      toast.success("Form link copied to clipboard!");
+    } catch (error) {
+      toast.error("Failed to generate link");
+    } finally {
+      setGeneratingLink(false);
+    }
+  }
+
   return (
     <div className="min-h-screen p-3 sm:p-5 md:p-6 lg:p-7 xl:p-8">
       <div className="mx-auto w-full max-w-7xl space-y-4 sm:space-y-5 md:space-y-6">
@@ -111,12 +135,21 @@ export default function EmployeesPage() {
                 Manage team profiles, roles, and account details.
               </p>
             </div>
-            <Link
-              href="/employees/new"
-              className="relative z-10 rounded-xl bg-cyan-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-cyan-700/20 hover:bg-cyan-500"
-            >
-              Add Employee
-            </Link>
+            <div className="flex gap-2">
+              <button
+                onClick={generateFormLink}
+                disabled={generatingLink}
+                className="relative z-10 rounded-xl border border-cyan-600 bg-cyan-50 px-4 py-2 text-sm font-semibold text-cyan-700 shadow-lg shadow-cyan-700/20 hover:bg-cyan-100 dark:border-cyan-400 dark:bg-cyan-950/30 dark:text-cyan-300 dark:hover:bg-cyan-950/50 disabled:opacity-50"
+              >
+                {generatingLink ? "Generating..." : "Generate Form Link"}
+              </button>
+              <Link
+                href="/employees/new"
+                className="relative z-10 rounded-xl bg-cyan-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-cyan-700/20 hover:bg-cyan-500"
+              >
+                Add Employee
+              </Link>
+            </div>
           </div>
         </header>
 

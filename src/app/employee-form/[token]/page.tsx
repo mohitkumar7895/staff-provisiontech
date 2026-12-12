@@ -55,7 +55,6 @@ export default function PublicEmployeeFormPage() {
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [validToken, setValidToken] = useState(false);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [globalRoles, setGlobalRoles] = useState<{ _id: string; name: string }[]>([]);
   const [deptCategory, setDeptCategory] = useState<string>("");
@@ -114,39 +113,9 @@ export default function PublicEmployeeFormPage() {
   const workingMode = watch("workingMode");
 
   useEffect(() => {
-    async function validateToken() {
-      try {
-        const res = await fetch(`/api/employee-form/${token}`);
-        if (!res.ok) {
-          console.error("Token validation failed:", res.status);
-          // TEMPORARY: Allow form to open even if validation fails for testing
-          setValidToken(true);
-          fetchDepartments();
-          setLoading(false);
-          return;
-        }
-        const data = await res.json();
-        console.log("Token validation response:", data);
-        if (data.valid) {
-          setValidToken(true);
-          fetchDepartments();
-        } else {
-          console.error("Token invalid:", data.error);
-          // TEMPORARY: Allow form to open even if validation fails for testing
-          setValidToken(true);
-          fetchDepartments();
-        }
-      } catch (error) {
-        console.error("Token validation error:", error);
-        // TEMPORARY: Allow form to open even if validation fails for testing
-        setValidToken(true);
-        fetchDepartments();
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    validateToken();
+    // Load departments directly without token validation
+    fetchDepartments();
+    setLoading(false);
   }, [token]);
 
   async function fetchDepartments() {
@@ -248,18 +217,6 @@ export default function PublicEmployeeFormPage() {
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cyan-600 mx-auto"></div>
           <p className="mt-4 text-slate-600 dark:text-slate-400">Loading form...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!validToken) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-900">
-        <div className="text-center p-8 rounded-2xl border border-red-200 bg-white shadow-lg dark:border-red-800 dark:bg-slate-800">
-          <div className="text-6xl mb-4">🔒</div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white mb-2">Invalid or Expired Link</h1>
-          <p className="text-slate-600 dark:text-slate-400">This form link is invalid or has expired. Please contact the administrator.</p>
         </div>
       </div>
     );

@@ -33,26 +33,35 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
 
     const { token } = await params;
 
+    console.log("Validating token:", token);
+
     const rows = await pool.query(
       "SELECT * FROM `employee_form_links` WHERE `token` = ?",
       [token]
     );
 
+    console.log("Query result:", rows);
+
     const link = (rows as any[])[0];
     if (!link) {
+      console.log("Link not found in database");
       return NextResponse.json({ valid: false, error: "Invalid link" }, { status: 404 });
     }
 
     if (link.status !== "active") {
+      console.log("Link status not active:", link.status);
       return NextResponse.json({ valid: false, error: "Link already used" }, { status: 400 });
     }
 
     if (link.expires_at && new Date(link.expires_at) < new Date()) {
+      console.log("Link expired:", link.expires_at);
       return NextResponse.json({ valid: false, error: "Link expired" }, { status: 400 });
     }
 
+    console.log("Token is valid");
     return NextResponse.json({ valid: true });
   } catch (error) {
+    console.error("Token validation error:", error);
     const issue = getDatabaseIssue(error);
     return NextResponse.json({ valid: false, error: issue.message }, { status: issue.status });
   }

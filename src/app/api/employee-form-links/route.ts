@@ -45,13 +45,20 @@ export async function POST(req: Request) {
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + expiresInHours);
 
+    console.log("Generating link with token:", token);
+    console.log("Auth user:", auth.userId, auth.name, auth.email);
+
     await executeSql(
       `INSERT INTO \`employee_form_links\` (\`id\`, \`token\`, \`created_by\`, \`created_by_name\`, \`created_by_email\`, \`status\`, \`expires_at\`) VALUES (?, ?, ?, ?, ?, 'active', ?)`,
       [id, token, auth.userId, auth.name, auth.email, expiresAt]
     );
 
+    console.log("Link inserted into database");
+
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || (req.headers.get("host") ? `https://${req.headers.get("host")}` : "http://localhost:3000");
     const formUrl = `${baseUrl}/employee-form/${token}`;
+
+    console.log("Generated form URL:", formUrl);
 
     return NextResponse.json({
       id,
@@ -60,6 +67,7 @@ export async function POST(req: Request) {
       expiresAt,
     });
   } catch (error) {
+    console.error("Error generating link:", error);
     const issue = getDatabaseIssue(error);
     return NextResponse.json({ error: issue.message }, { status: issue.status });
   }

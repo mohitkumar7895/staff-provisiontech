@@ -223,36 +223,6 @@ export async function POST(req: Request) {
   }
 }
 
-export async function DELETE(req: Request) {
-  try {
-    const auth = await getAuthFromCookies();
-    if (!auth) return jsonError("Unauthorized", 401);
-
-    await ensureChatSchema();
-    const me = await ensureChatProfileForUser(auth);
-    if (!me) return jsonError("Chat access disabled or session revoked", 401);
-
-    const url = new URL(req.url);
-    const id = url.searchParams.get("id")?.trim();
-    if (!id) return jsonError("Message id required", 400);
-
-    const rows = await queryRows<{ sender_id: string }>(
-      "SELECT sender_id FROM chat_messages WHERE id = ? LIMIT 1",
-      [id],
-    );
-    if (!rows.length) return jsonError("Message not found", 404);
-    const isPortalAdmin = auth.role === "Admin" && !auth.chatOnly;
-    if (rows[0].sender_id !== me.id && !isPortalAdmin) {
-      return jsonError("Forbidden", 403);
-    }
-
-    await executeSql(
-      "UPDATE chat_messages SET deleted_at = ?, deleted_by = ?, body = '', attachment_url = '', attachment_name = '' WHERE id = ?",
-      [new Date(), me.id, id],
-    );
-
-    return NextResponse.json({ ok: true });
-  } catch (error) {
-    return handleApiError(error);
-  }
+export async function DELETE() {
+  return jsonError("Team Chat messages cannot be deleted.", 403);
 }

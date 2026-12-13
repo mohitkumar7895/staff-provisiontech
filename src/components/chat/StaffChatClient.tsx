@@ -17,7 +17,6 @@ import {
   Send,
   Shield,
   Smile,
-  Trash2,
   Users,
   Volume2,
   VolumeX,
@@ -26,7 +25,6 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import { AdminChatControlModal } from "@/components/chat/AdminChatControlModal";
-import { ConfirmDialog } from "@/components/modules/ConfirmDialog";
 import { fetchJsonCached, getCachedJson, setCachedJson } from "@/lib/clientDataCache";
 import { clearSessionCache } from "@/lib/clientSession";
 import type { PublicChatProfile } from "@/lib/chat";
@@ -142,9 +140,6 @@ export function StaffChatClient() {
   const [groupTitle, setGroupTitle] = useState("");
   const [groupMembers, setGroupMembers] = useState<string[]>([]);
   const [showAdminModal, setShowAdminModal] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState<
-    { type: "message" | "conversation"; id: string } | null
-  >(null);
   const [soundOn, setSoundOn] = useState(true);
   const prevUnreadRef = useRef<number>(0);
 
@@ -399,46 +394,6 @@ export function StaffChatClient() {
       toast.error(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading(false);
-    }
-  };
-
-  const performDeleteMessage = async (msgId: string) => {
-    setMessages((prev) =>
-      prev.map((m) => (m.id === msgId ? { ...m, deleted: true, body: "This message was removed", attachmentUrl: "" } : m)),
-    );
-    try {
-      const res = await fetch(`/api/chat/messages?id=${encodeURIComponent(msgId)}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Delete failed");
-      void loadBootstrap({ force: true, silent: true });
-    } catch {
-      toast.error("Could not delete message");
-      if (activeConvId) void loadMessages(activeConvId, true);
-    }
-  };
-
-  const performDeleteConversation = async (convId: string) => {
-    if (!isAdmin) return;
-    try {
-      const res = await fetch(`/api/chat/conversations?id=${encodeURIComponent(convId)}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) throw new Error("Delete failed");
-      toast.success("Conversation deleted");
-      if (activeConvId === convId) setActiveConvId(null);
-      void loadBootstrap({ force: true, silent: true });
-    } catch {
-      toast.error("Failed to delete conversation");
-    }
-  };
-
-  const confirmDeleteAction = async () => {
-    const target = confirmDelete;
-    setConfirmDelete(null);
-    if (!target) return;
-    if (target.type === "message") {
-      await performDeleteMessage(target.id);
-    } else {
-      await performDeleteConversation(target.id);
     }
   };
 
@@ -933,18 +888,6 @@ export function StaffChatClient() {
                     </p>
                   </div>
                 </div>
-
-                {isAdmin ? (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete({ type: "conversation", id: activeConv.id })}
-                    className="inline-flex items-center gap-1 rounded-xl border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-950/30"
-                    title="Admin: Delete entire conversation"
-                  >
-                    <Trash2 className="size-3.5" />
-                    <span className="hidden sm:inline">Delete Chat</span>
-                  </button>
-                ) : null}
               </div>
 
               {/* Messages Feed */}
@@ -1035,16 +978,6 @@ export function StaffChatClient() {
                                   >
                                     <Reply className="size-3.5" />
                                   </button>
-                                  {mine || isAdmin ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmDelete({ type: "message", id: m.id })}
-                                      className="rounded p-0.5 text-slate-600 hover:bg-black/10 hover:text-rose-600 dark:text-slate-300"
-                                      title="Delete message"
-                                    >
-                                      <Trash2 className="size-3.5" />
-                                    </button>
-                                  ) : null}
                                 </span>
                               ) : null}
                               <span className="opacity-65">{formatTime(m.createdAt)}</span>
@@ -1278,21 +1211,6 @@ export function StaffChatClient() {
           onChanged={() => void loadBootstrap({ force: true, silent: true })}
         />
       ) : null}
-
-      <ConfirmDialog
-        open={!!confirmDelete}
-        title="Are you sure you want to delete?"
-        message={
-          confirmDelete?.type === "conversation"
-            ? "This will delete the entire conversation for everyone."
-            : "This will permanently remove this message from the chat."
-        }
-        danger
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
-        onConfirm={() => void confirmDeleteAction()}
-        onCancel={() => setConfirmDelete(null)}
-      />
     </div>
   );
 }

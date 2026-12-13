@@ -191,24 +191,6 @@ export async function PATCH(req: Request) {
   }
 }
 
-export async function DELETE(req: Request) {
-  try {
-    const auth = await getAuthFromCookies();
-    if (!auth || auth.chatOnly || auth.role !== "Admin") {
-      return jsonError("Only Portal Admin can delete conversations", 403);
-    }
-
-    const url = new URL(req.url);
-    const id = url.searchParams.get("id")?.trim();
-    if (!id) return jsonError("Conversation id required", 400);
-
-    await ensureChatSchema();
-    await executeSql("DELETE FROM chat_messages WHERE conversation_id = ?", [id]);
-    await executeSql("DELETE FROM chat_participants WHERE conversation_id = ?", [id]);
-    await executeSql("DELETE FROM chat_conversations WHERE id = ?", [id]);
-
-    return NextResponse.json({ ok: true });
-  } catch (error) {
-    return handleApiError(error);
-  }
+export async function DELETE() {
+  return jsonError("Team Chat conversations cannot be deleted.", 403);
 }

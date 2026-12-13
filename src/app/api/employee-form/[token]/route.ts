@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import connectDB, { getDatabaseIssue, executeSql, queryRows } from "@/lib/mysql";
-import { employeeSchema } from "@/lib/employeeSchema";
+import { employeePublicFormSchema } from "@/lib/employeeSchema";
 import { readEmployeeValuesFromFormData } from "@/lib/employeePayload";
 import { saveUploadedFile } from "@/utils/upload";
 import { mapEmployee } from "@/lib/employeeMapper";
@@ -89,7 +89,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     }
 
     const formData = await req.formData();
-    const parsed = employeeSchema.safeParse(readEmployeeValuesFromFormData(formData));
+    const parsed = employeePublicFormSchema.safeParse(readEmployeeValuesFromFormData(formData));
     if (!parsed.success) {
       const flat = parsed.error.flatten().fieldErrors;
       const firstIssue = parsed.error.issues[0]?.message || "Validation failed";
@@ -97,6 +97,35 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
         { error: firstIssue, fields: flat },
         { status: 400 },
       );
+    }
+
+    const aadharUploadCheck = formData.get("aadharFile");
+    const panUploadCheck = formData.get("panCardFile");
+    const academicUploadCheck = formData
+      .getAll("academicDocuments")
+      .filter((f) => f instanceof File && f.size > 0);
+    const photoUploadCheck = formData.get("passportPhoto");
+
+    const hasAadharFile = aadharUploadCheck instanceof File && aadharUploadCheck.size > 0;
+    const hasPanFile = panUploadCheck instanceof File && panUploadCheck.size > 0;
+
+    if (parsed.data.aadharNumber && !hasAadharFile) {
+      return NextResponse.json({ error: "Please upload Aadhar card for the Aadhar number entered" }, { status: 400 });
+    }
+    if (parsed.data.panNumber && !hasPanFile) {
+      return NextResponse.json({ error: "Please upload PAN card for the PAN number entered" }, { status: 400 });
+    }
+    if (!((parsed.data.aadharNumber && hasAadharFile) || (parsed.data.panNumber && hasPanFile))) {
+      return NextResponse.json(
+        { error: "At least one ID (Aadhar number + card OR PAN number + card) is required" },
+        { status: 400 },
+      );
+    }
+    if (academicUploadCheck.length === 0) {
+      return NextResponse.json({ error: "Academic document upload is required" }, { status: 400 });
+    }
+    if (!(photoUploadCheck instanceof File) || photoUploadCheck.size <= 0) {
+      return NextResponse.json({ error: "Passport size photo upload is required" }, { status: 400 });
     }
 
     const values = parsed.data;

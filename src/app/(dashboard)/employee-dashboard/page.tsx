@@ -33,6 +33,7 @@ type TaskRow = {
 type EmployeeOption = {
   _id: string;
   name: string;
+  designation?: string;
 };
 
 type SalesClientOption = {
@@ -101,7 +102,7 @@ export default function EmployeeDashboardPage() {
 
   useEffect(() => {
     if (!canSwitchEmployee) return;
-    fetchJsonCached<{ items?: Array<{ _id: string; name?: string; employeeName?: string }> }>(
+    fetchJsonCached<{ items?: Array<{ _id: string; name?: string; employeeName?: string; designation?: string; role?: string }> }>(
       "/api/employees?lite=1&limit=200",
     )
       .then((emps) => {
@@ -110,6 +111,7 @@ export default function EmployeeDashboardPage() {
             emps.items.map((e) => ({
               _id: e._id,
               name: e.employeeName || e.name || "Employee",
+              designation: e.designation || e.role || "",
             })),
           );
         }
@@ -170,9 +172,13 @@ export default function EmployeeDashboardPage() {
 
   const pending = tasks.filter((task) => task.status !== "Completed").length;
   const completed = tasks.filter((task) => task.status === "Completed").length;
-  const activeEmployeeName = employees.find((e) => e._id === employeeId)?.name;
+  const activeEmployee = employees.find((e) => e._id === employeeId);
+  const activeEmployeeName = activeEmployee?.name;
 
   const isDeveloper = isDeveloperDesignation(user?.designation);
+  const targetIsDeveloper = employeeId
+    ? isDeveloperDesignation(activeEmployee?.designation)
+    : isDeveloper;
 
   return (
     <div className="min-h-screen overflow-x-hidden px-3 py-4 sm:p-6 lg:p-8">
@@ -388,7 +394,7 @@ export default function EmployeeDashboardPage() {
           )}
         </section>
 
-        <SalesWidget employeeId={employeeId} />
+        {user && !targetIsDeveloper && <SalesWidget employeeId={employeeId} />}
       </div>
 
       {editing ? (

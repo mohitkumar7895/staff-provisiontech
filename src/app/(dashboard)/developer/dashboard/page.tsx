@@ -17,9 +17,11 @@ import {
 } from "@/components/modules/DataTable";
 import { EmptyState } from "@/components/modules/EmptyState";
 import {
-  AlertTriangle,
+  AlertCircle,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Code2,
   Download,
@@ -28,8 +30,8 @@ import {
   ListTodo,
   Pencil,
   Plus,
-  RefreshCw,
   Search,
+  SlidersHorizontal,
   Trash2,
   X,
 } from "lucide-react";
@@ -108,10 +110,10 @@ const STATUSES = ["Pending", "In Progress", "In Review", "Completed", "On Hold"]
 const PRIORITIES = ["Low", "Medium", "High", "Urgent"] as const;
 
 const TABS = [
-  { id: "all", label: "All Work Logs" },
-  { id: "pending_active", label: "Pending & In Progress" },
+  { id: "all", label: "All Work" },
+  { id: "pending_active", label: "Pending & Active" },
   { id: "completed", label: "Completed" },
-  { id: "today", label: "Submitted Today" },
+  { id: "today", label: "Today" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -122,6 +124,18 @@ function getTodayIso(): string {
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+function formatReadableDate(iso: string): string {
+  if (!iso) return "—";
+  const parsed = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 function isSafeHttpUrl(url: string): boolean {
@@ -157,6 +171,7 @@ function DeveloperDashboardInner() {
   const [loading, setLoading] = useState(true);
 
   const [tab, setTab] = useState<TabId>("all");
+  const [showFilters, setShowFilters] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -166,6 +181,7 @@ function DeveloperDashboardInner() {
   const [total, setTotal] = useState(0);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [showMoreFormOptions, setShowMoreFormOptions] = useState(false);
   const [editingItem, setEditingItem] = useState<WorkLogItem | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<WorkLogItem | null>(null);
@@ -210,7 +226,7 @@ function DeveloperDashboardInner() {
     try {
       const qs = buildFilterQs();
       qs.set("page", String(page));
-      qs.set("limit", "15");
+      qs.set("limit", "12");
       const res = await fetch(`/api/developer/work-logs?${qs.toString()}`);
       const data = await res.json();
       if (!res.ok) {
@@ -238,10 +254,10 @@ function DeveloperDashboardInner() {
   const openCreateModal = (prefill?: {
     projectName?: string;
     taskTitle?: string;
-    completedWork?: string;
     dueDate?: string;
   }) => {
     setEditingItem(null);
+    setShowMoreFormOptions(false);
     setForm({
       submissionDate: getTodayIso(),
       projectName: prefill?.projectName || "",
@@ -252,7 +268,7 @@ function DeveloperDashboardInner() {
       hoursSpent: "2",
       progressPercent: "50",
       dueDate: prefill?.dueDate ? String(prefill.dueDate).slice(0, 10) : "",
-      completedWork: prefill?.completedWork || "",
+      completedWork: "",
       pendingWork: "",
       blockers: "",
       referenceLink: "",
@@ -263,6 +279,9 @@ function DeveloperDashboardInner() {
 
   const openEditModal = (item: WorkLogItem) => {
     setEditingItem(item);
+    setShowMoreFormOptions(
+      Boolean(item.blockers || item.referenceLink || item.remarks || item.dueDate),
+    );
     setForm({
       submissionDate: item.submissionDate || getTodayIso(),
       projectName: item.projectName || "",
@@ -287,7 +306,7 @@ function DeveloperDashboardInner() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.taskTitle.trim() || !form.completedWork.trim()) {
-      toast.error("Task title and completed work summary are required");
+      toast.error("Please enter a task title and what work you completed.");
       return;
     }
 
@@ -332,7 +351,7 @@ function DeveloperDashboardInner() {
         return;
       }
 
-      toast.success(editingItem ? "Work log updated" : "Daily work submitted successfully");
+      toast.success(editingItem ? "Work update saved" : "Daily work submitted!");
       setModalOpen(false);
       await loadData();
     } catch {
@@ -390,17 +409,20 @@ function DeveloperDashboardInner() {
   };
 
   const selectedDeveloper = developers.find((d) => d._id === employeeIdParam);
+  const pendingTotal = stats.inProgressCount + stats.pendingCount + stats.onHoldCount;
+  const hasExtraFilters = Boolean(categoryFilter !== "All" || dateFrom || dateTo);
 
   return (
-    <div className="min-h-screen overflow-x-hidden px-3 py-4 sm:p-6 lg:p-8">
-      <div className="mx-auto max-w-7xl space-y-5 sm:space-y-6">
+    <div className="min-h-screen overflow-x-hidden px-4 py-5 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-6xl space-y-6">
+        {/* Top Navigation Row */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Breadcrumb
             items={[
-              { label: "Dashboard", href: "/developer/dashboard" },
+              { label: "Home", href: "/developer/dashboard" },
               {
                 label: selectedDeveloper
-                  ? `${selectedDeveloper.name} — Developer Dashboard`
+                  ? `${selectedDeveloper.name}'s Work`
                   : "Developer Dashboard",
               },
             ]}
@@ -417,7 +439,7 @@ function DeveloperDashboardInner() {
                 else router.push("/developer/dashboard");
               }}
             >
-              <option value="">All Developers / Team View</option>
+              <option value="">All Developers</option>
               {developers.map((dev) => (
                 <option key={dev._id} value={dev._id}>
                   {dev.name} {dev.designation ? `(${dev.designation})` : ""}
@@ -427,30 +449,34 @@ function DeveloperDashboardInner() {
           )}
         </div>
 
-        {/* Hero Header */}
-        <header className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="min-w-0">
-              <div className="inline-flex items-center gap-2 rounded-full bg-cyan-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300">
-                <Code2 className="h-3.5 w-3.5" />
-                Developer & IT Workspace
+        {/* Clean Hero Header */}
+        <header className="rounded-3xl border border-slate-200/90 bg-gradient-to-br from-white via-white to-cyan-50/40 p-6 shadow-sm dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/20">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-4">
+              <div className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-cyan-600 text-white shadow-md shadow-cyan-600/20 sm:flex">
+                <Code2 className="h-6 w-6" />
               </div>
-              <h1 className="mt-2 break-words text-xl font-bold text-slate-900 dark:text-white sm:text-2xl">
-                {selectedDeveloper
-                  ? `${selectedDeveloper.name}'s Work & Submissions`
-                  : `Welcome, ${user?.name || "Developer"}`}
-              </h1>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Submit daily work with dates, track what you completed, monitor pending tasks &
-                blockers, and maintain your complete development history.
-              </p>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+                  Developer & IT Workspace
+                </p>
+                <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  {selectedDeveloper
+                    ? `${selectedDeveloper.name}'s Work Log`
+                    : `Hello, ${user?.name || "Developer"}`}
+                </h1>
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  Log what you worked on today, track pending items, and keep your project updates
+                  organized by date.
+                </p>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0">
               <button
                 type="button"
                 onClick={() => openCreateModal()}
-                className={btnPrimary}
+                className={`${btnPrimary} px-5 py-2.5`}
               >
                 <Plus className="h-4 w-4" />
                 Submit Daily Work
@@ -459,67 +485,58 @@ function DeveloperDashboardInner() {
                 <Download className="h-4 w-4" />
                 Export CSV
               </button>
-              <Link href="/meetings" className={btnSecondary}>
-                Meetings
-              </Link>
             </div>
           </div>
         </header>
 
-        {/* KPI Cards */}
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        {/* 4 Spacious KPI Cards */}
+        <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
               Submitted Today
             </p>
-            <p className="mt-1.5 text-2xl font-bold text-cyan-600">{stats.todaySubmitted}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
+            <p className="mt-2 text-3xl font-bold text-cyan-600">{stats.todaySubmitted}</p>
+            <p className="mt-1 text-xs text-slate-500">
               {stats.todayHours.toFixed(1)} hrs logged today
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Completed Work
+
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Completed
             </p>
-            <p className="mt-1.5 text-2xl font-bold text-emerald-600">{stats.completedCount}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">Finished logs</p>
+            <p className="mt-2 text-3xl font-bold text-emerald-600">{stats.completedCount}</p>
+            <p className="mt-1 text-xs text-slate-500">Finished work items</p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              In Progress / Review
+
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Pending & Active
             </p>
-            <p className="mt-1.5 text-2xl font-bold text-blue-600">{stats.inProgressCount}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">Active builds & PRs</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Pending / On Hold
-            </p>
-            <p className="mt-1.5 text-2xl font-bold text-amber-600">
-              {stats.pendingCount + stats.onHoldCount}
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              {stats.assignedTasksPending} assigned tasks open
+            <p className="mt-2 text-3xl font-bold text-amber-600">{pendingTotal}</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {stats.inProgressCount} active • {stats.pendingCount + stats.onHoldCount} pending
             </p>
           </div>
-          <div className="col-span-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:col-span-1">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Hours</p>
-            <p className="mt-1.5 text-2xl font-bold text-slate-900 dark:text-white">
+
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Total Hours
+            </p>
+            <p className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">
               {stats.totalHours.toFixed(1)}h
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              Across {stats.totalLogs} work logs
-            </p>
+            <p className="mt-1 text-xs text-slate-500">Across {stats.totalLogs} work logs</p>
           </div>
         </section>
 
-        {/* Assigned Tasks Quick Tracker */}
+        {/* Assigned Tasks Strip (only if tasks are assigned) */}
         {assignedTasks.length > 0 && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="mb-4 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ListTodo className="h-4 w-4 text-cyan-600" />
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white sm:text-base">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                   Assigned Tasks ({assignedTasks.length})
                 </h2>
               </div>
@@ -527,33 +544,30 @@ function DeveloperDashboardInner() {
                 href="/employee-dashboard"
                 className="text-xs font-semibold text-cyan-600 hover:underline dark:text-cyan-400"
               >
-                Open Full Task Board
+                View All Tasks
               </Link>
             </div>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {assignedTasks.slice(0, 6).map((t) => (
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {assignedTasks.slice(0, 3).map((t) => (
                 <div
                   key={t._id}
-                  className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50"
+                  className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <StatusBadge status={t.status || "Pending"} />
                       {t.dueDate && (
                         <span className="text-[11px] text-slate-500">
-                          Due: {new Date(t.dueDate).toLocaleDateString()}
+                          Due {new Date(t.dueDate).toLocaleDateString("en-IN")}
                         </span>
                       )}
                     </div>
-                    <h3 className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">
+                    <h3 className="mt-2.5 text-sm font-semibold text-slate-900 dark:text-white">
                       {t.title}
                     </h3>
-                    {t.description && (
-                      <p className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">
-                        {t.description}
-                      </p>
-                    )}
                   </div>
+
                   <button
                     type="button"
                     onClick={() =>
@@ -565,7 +579,7 @@ function DeveloperDashboardInner() {
                     className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-200 bg-white px-3 py-1.5 text-xs font-semibold text-cyan-700 hover:bg-cyan-50 dark:border-cyan-800 dark:bg-slate-900 dark:text-cyan-300"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Submit Update for This Task
+                    Log Work Update
                   </button>
                 </div>
               ))}
@@ -573,9 +587,10 @@ function DeveloperDashboardInner() {
           </section>
         )}
 
-        {/* Filter & Tabs Bar */}
-        <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Clean Single-Row Filter Bar */}
+        <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            {/* Simple View Tabs */}
             <div className="flex flex-wrap gap-1.5">
               {TABS.map((t) => (
                 <button
@@ -585,7 +600,7 @@ function DeveloperDashboardInner() {
                     setTab(t.id);
                     setPage(1);
                   }}
-                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                  className={`rounded-xl px-4 py-2 text-xs font-semibold transition sm:text-sm ${
                     tab === t.id
                       ? "bg-cyan-600 text-white shadow-sm"
                       : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -595,69 +610,91 @@ function DeveloperDashboardInner() {
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={loadData}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
-            </button>
+
+            {/* Search + Expandable Filters */}
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 md:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Search task or project..."
+                  className={`${formInput} pl-9`}
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowFilters((s) => !s)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                  showFilters || hasExtraFilters
+                    ? "border-cyan-500 bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300"
+                    : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Filters
+              </button>
+            </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <div className="relative lg:col-span-2">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="Search project, task, completed or pending work..."
-                className={`${formInput} pl-9`}
-              />
-            </div>
-            <select
-              value={categoryFilter}
-              onChange={(e) => {
-                setCategoryFilter(e.target.value);
-                setPage(1);
-              }}
-              className={formSelect}
-            >
-              <option value="All">All Categories</option>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-            <input
-              type="date"
-              value={dateFrom}
-              disabled={tab === "today"}
-              onChange={(e) => {
-                setDateFrom(e.target.value);
-                setPage(1);
-              }}
-              aria-label="From submission date"
-              className={formInput}
-            />
-            <div className="flex gap-2">
-              <input
-                type="date"
-                value={dateTo}
-                disabled={tab === "today"}
-                onChange={(e) => {
-                  setDateTo(e.target.value);
-                  setPage(1);
-                }}
-                aria-label="To submission date"
-                className={formInput}
-              />
-              {(search || categoryFilter !== "All" || dateFrom || dateTo || tab !== "all") && (
+          {showFilters && (
+            <div className="mt-3 grid gap-3 border-t border-slate-100 pt-3 dark:border-slate-800 sm:grid-cols-4">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                  Category
+                </label>
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => {
+                    setCategoryFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className={formSelect}
+                >
+                  <option value="All">All Categories</option>
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                  From Date
+                </label>
+                <input
+                  type="date"
+                  value={dateFrom}
+                  disabled={tab === "today"}
+                  onChange={(e) => {
+                    setDateFrom(e.target.value);
+                    setPage(1);
+                  }}
+                  className={formInput}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-500">
+                  To Date
+                </label>
+                <input
+                  type="date"
+                  value={dateTo}
+                  disabled={tab === "today"}
+                  onChange={(e) => {
+                    setDateTo(e.target.value);
+                    setPage(1);
+                  }}
+                  className={formInput}
+                />
+              </div>
+              <div className="flex items-end">
                 <button
                   type="button"
                   onClick={() => {
@@ -668,136 +705,113 @@ function DeveloperDashboardInner() {
                     setSearch("");
                     setPage(1);
                   }}
-                  className="shrink-0 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                  className={`${btnSecondary} w-full justify-center`}
                 >
-                  Clear
+                  Reset All Filters
                 </button>
-              )}
+              </div>
             </div>
-          </div>
+          )}
         </section>
 
-        {/* Work Logs Grid */}
+        {/* Work Submissions List */}
         {loading && items.length === 0 ? (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-5 md:grid-cols-2">
             {Array.from({ length: 4 }).map((_, i) => (
               <div
                 key={i}
-                className="h-56 animate-pulse rounded-2xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-900"
+                className="h-60 animate-pulse rounded-2xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-900"
               />
             ))}
           </div>
         ) : items.length === 0 ? (
           <EmptyState
-            title="No developer work submissions found"
-            description="Click 'Submit Daily Work' above to log what you worked on, the submission date, and any pending items."
+            title="No work submissions yet"
+            description="Click 'Submit Daily Work' to record today's date, what you completed, and any pending work."
           />
         ) : (
           <>
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-5 md:grid-cols-2">
               {items.map((item) => (
                 <article
                   key={item._id}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-cyan-300/80 dark:border-slate-800 dark:bg-slate-900"
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm transition hover:border-cyan-300/80 dark:border-slate-800 dark:bg-slate-900"
                 >
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
-                          <Calendar className="h-3.5 w-3.5 text-cyan-600" />
-                          {item.submissionDate}
-                        </span>
-                        <StatusBadge status={item.status} />
-                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
-                          {item.category}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-slate-500">
-                        <span className="inline-flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-300">
-                          <Clock className="h-3.5 w-3.5" />
-                          {item.hoursSpent}h
-                        </span>
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold dark:bg-slate-800">
-                          {item.priority}
-                        </span>
-                      </div>
+                  <div className="space-y-4">
+                    {/* Top Line: Date + Status */}
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        <Calendar className="h-3.5 w-3.5 text-cyan-600" />
+                        {formatReadableDate(item.submissionDate)}
+                      </span>
+                      <StatusBadge status={item.status} />
                     </div>
 
+                    {/* Title & Clean Metadata */}
                     <div>
-                      {item.projectName && (
-                        <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-700 dark:text-cyan-400">
-                          <FolderGit2 className="h-3.5 w-3.5" />
-                          {item.projectName}
-                        </p>
-                      )}
-                      <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
+                      <h3 className="text-lg font-bold leading-snug text-slate-900 dark:text-white">
                         {item.taskTitle}
                       </h3>
+                      <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                        {item.projectName && (
+                          <span className="inline-flex items-center gap-1 font-semibold text-cyan-700 dark:text-cyan-400">
+                            <FolderGit2 className="h-3.5 w-3.5" />
+                            {item.projectName}
+                          </span>
+                        )}
+                        {item.projectName && <span>•</span>}
+                        <span>{item.category}</span>
+                        <span>•</span>
+                        <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
+                          <Clock className="h-3 w-3" />
+                          {item.hoursSpent}h
+                        </span>
+                        <span>•</span>
+                        <span>{item.progressPercent}% done</span>
+                      </p>
                       {(canSwitchDeveloper || selectedDeveloper) && (
-                        <p className="mt-0.5 text-xs text-slate-500">
-                          By {item.employeeName}
-                          {item.designation ? ` (${item.designation})` : ""}
+                        <p className="mt-1 text-xs text-slate-400">
+                          Submitted by {item.employeeName}
                         </p>
                       )}
                     </div>
 
-                    {/* Progress bar */}
-                    <div>
-                      <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-slate-500">
-                        <span>Progress</span>
-                        <span>{item.progressPercent}%</span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            item.status === "Completed"
-                              ? "bg-emerald-500"
-                              : item.status === "On Hold"
-                              ? "bg-amber-500"
-                              : "bg-cyan-600"
-                          }`}
-                          style={{ width: `${Math.min(100, Math.max(0, item.progressPercent))}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Completed Work Box */}
-                    <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/25">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                        Work Done / Completed
+                    {/* Clear Work Done Section */}
+                    <div className="rounded-xl border-l-4 border-emerald-500 bg-emerald-50/50 px-4 py-3 dark:bg-emerald-950/20">
+                      <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                        Work Completed
                       </p>
-                      <p className="mt-1 whitespace-pre-wrap text-xs text-slate-800 dark:text-slate-200">
+                      <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-200">
                         {item.completedWork}
                       </p>
                     </div>
 
-                    {/* Pending Work Box */}
+                    {/* Clear Pending Work Section */}
                     {item.pendingWork && (
-                      <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 dark:border-amber-900/50 dark:bg-amber-950/25">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                          Pending / Remaining Work
+                      <div className="rounded-xl border-l-4 border-amber-500 bg-amber-50/60 px-4 py-3 dark:bg-amber-950/20">
+                        <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                          Pending / Next Step
                         </p>
-                        <p className="mt-1 whitespace-pre-wrap text-xs text-slate-800 dark:text-slate-200">
+                        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-200">
                           {item.pendingWork}
                         </p>
                       </div>
                     )}
 
-                    {/* Blockers */}
+                    {/* Blockers if any */}
                     {item.blockers && (
-                      <div className="flex items-start gap-2 rounded-xl border border-rose-200/80 bg-rose-50/70 p-3 text-xs text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/25 dark:text-rose-200">
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                        <div>
-                          <span className="font-bold">Blocker: </span>
-                          {item.blockers}
-                        </div>
+                      <div className="flex items-start gap-2 rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-2.5 text-xs text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-200">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                        <span>
+                          <strong>Blocker:</strong> {item.blockers}
+                        </span>
                       </div>
                     )}
 
-                    {(item.dueDate || item.referenceLink || item.remarks) && (
-                      <div className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
-                        {item.dueDate && <p>Target / Due Date: {item.dueDate}</p>}
-                        {item.remarks && <p>Remarks: {item.remarks}</p>}
+                    {/* Optional Link / Due Date */}
+                    {(item.dueDate || (item.referenceLink && isSafeHttpUrl(item.referenceLink))) && (
+                      <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500">
+                        {item.dueDate && <span>Due: {formatReadableDate(item.dueDate)}</span>}
                         {item.referenceLink && isSafeHttpUrl(item.referenceLink) && (
                           <a
                             href={item.referenceLink}
@@ -806,28 +820,28 @@ function DeveloperDashboardInner() {
                             className="inline-flex items-center gap-1 font-semibold text-cyan-600 hover:underline dark:text-cyan-400"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
-                            Open Commit / PR / Live Link
+                            View Link / PR
                           </a>
                         )}
                       </div>
                     )}
                   </div>
 
-                  {/* Card Footer */}
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  {/* Clean Card Actions */}
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
                     {item.status !== "Completed" ? (
                       <button
                         type="button"
                         onClick={() => handleQuickMarkCompleted(item)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         Mark Completed
                       </button>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Completed
+                        <CheckCircle2 className="h-4 w-4" />
+                        Done
                       </span>
                     )}
 
@@ -838,7 +852,7 @@ function DeveloperDashboardInner() {
                         className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                       >
                         <Pencil className="h-3.5 w-3.5" />
-                        Update
+                        Edit
                       </button>
                       <button
                         type="button"
@@ -855,7 +869,7 @@ function DeveloperDashboardInner() {
             </div>
 
             {totalPages > 1 && (
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm dark:border-slate-800 dark:bg-slate-900">
                 <span className="text-slate-500">
                   Page {page} of {totalPages} ({total} total logs)
                 </span>
@@ -883,100 +897,118 @@ function DeveloperDashboardInner() {
         )}
       </div>
 
-      {/* Submit / Edit Daily Work Modal */}
+      {/* Streamlined Work Submission Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
             onClick={() => setModalOpen(false)}
           />
-          <div className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                {editingItem ? "Update Developer Work Log" : "Submit Daily Work Update"}
-              </h2>
+          <div className="relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:p-7">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                  {editingItem ? "Edit Work Update" : "Submit Daily Work"}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Fill in your work date, what you completed, and anything still pending.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="mt-4 space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Submission Date *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={form.submissionDate}
-                    onChange={(e) => setForm({ ...form, submissionDate: e.target.value })}
-                    className={formInput}
-                  />
+            <form onSubmit={handleSave} className="mt-5 space-y-5">
+              {/* Step 1: Date & Task */}
+              <div className="space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Submission Date *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={form.submissionDate}
+                      onChange={(e) => setForm({ ...form, submissionDate: e.target.value })}
+                      className={formInput}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Project / Website Name
+                    </label>
+                    <input
+                      type="text"
+                      list="dev-projects-datalist"
+                      value={form.projectName}
+                      onChange={(e) => setForm({ ...form, projectName: e.target.value })}
+                      placeholder="e.g. Company CRM, Client Site"
+                      className={formInput}
+                    />
+                    <datalist id="dev-projects-datalist">
+                      {projects.map((p) => (
+                        <option key={p._id} value={p.name} />
+                      ))}
+                    </datalist>
+                  </div>
                 </div>
+
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Project / Website / Client Name
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Task / Feature Title *
                   </label>
                   <input
                     type="text"
-                    list="dev-projects-datalist"
-                    value={form.projectName}
-                    onChange={(e) => setForm({ ...form, projectName: e.target.value })}
-                    placeholder="Select or type project name"
+                    required
+                    value={form.taskTitle}
+                    onChange={(e) => setForm({ ...form, taskTitle: e.target.value })}
+                    placeholder="Short title of the task or bug you worked on"
                     className={formInput}
                   />
-                  <datalist id="dev-projects-datalist">
-                    {projects.map((p) => (
-                      <option key={p._id} value={p.name} />
-                    ))}
-                  </datalist>
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Task / Feature / Ticket Title *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={form.taskTitle}
-                  onChange={(e) => setForm({ ...form, taskTitle: e.target.value })}
-                  placeholder="e.g. Payment gateway checkout API, Mobile responsive fixes..."
-                  className={formInput}
-                />
+              {/* Step 2: Done vs Pending */}
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    What Work I Completed Today *
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={form.completedWork}
+                    onChange={(e) => setForm({ ...form, completedWork: e.target.value })}
+                    placeholder="Write clearly what you built, fixed, or tested..."
+                    className={formTextarea}
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-amber-700 dark:text-amber-400">
+                    What Work Is Pending (Optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={form.pendingWork}
+                    onChange={(e) => setForm({ ...form, pendingWork: e.target.value })}
+                    placeholder="Leave blank if fully done, or list remaining steps..."
+                    className={formTextarea}
+                  />
+                </div>
               </div>
 
+              {/* Step 3: Status & Hours */}
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Category
-                  </label>
-                  <select
-                    value={form.category}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        category: e.target.value as (typeof CATEGORIES)[number],
-                      })
-                    }
-                    className={formSelect}
-                  >
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Current Status
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Status
                   </label>
                   <select
                     value={form.status}
@@ -999,31 +1031,7 @@ function DeveloperDashboardInner() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Priority
-                  </label>
-                  <select
-                    value={form.priority}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        priority: e.target.value as (typeof PRIORITIES)[number],
-                      })
-                    }
-                    className={formSelect}
-                  >
-                    {PRIORITIES.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Hours Spent
                   </label>
                   <input
@@ -1037,99 +1045,119 @@ function DeveloperDashboardInner() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Progress (%)
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Category
                   </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={form.progressPercent}
-                    onChange={(e) => setForm({ ...form, progressPercent: e.target.value })}
-                    className={formInput}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Target / Due Date
-                  </label>
-                  <input
-                    type="date"
-                    value={form.dueDate}
-                    onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
-                    className={formInput}
-                  />
+                  <select
+                    value={form.category}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        category: e.target.value as (typeof CATEGORIES)[number],
+                      })
+                    }
+                    className={formSelect}
+                  >
+                    {CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Work Done / Completed Today *
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  value={form.completedWork}
-                  onChange={(e) => setForm({ ...form, completedWork: e.target.value })}
-                  placeholder="Describe exactly what you built, fixed, deployed, or tested..."
-                  className={formTextarea}
-                />
+              {/* Collapsible Optional Fields */}
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/40">
+                <button
+                  type="button"
+                  onClick={() => setShowMoreFormOptions((v) => !v)}
+                  className="flex w-full items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  <span>More Options (Progress %, Due Date, Blockers, PR Link)</span>
+                  {showMoreFormOptions ? (
+                    <ChevronUp className="h-4 w-4" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" />
+                  )}
+                </button>
+
+                {showMoreFormOptions && (
+                  <div className="mt-3 grid gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-800 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        Progress (%)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={form.progressPercent}
+                        onChange={(e) => setForm({ ...form, progressPercent: e.target.value })}
+                        className={formInput}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        Priority
+                      </label>
+                      <select
+                        value={form.priority}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            priority: e.target.value as (typeof PRIORITIES)[number],
+                          })
+                        }
+                        className={formSelect}
+                      >
+                        {PRIORITIES.map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        Due Date
+                      </label>
+                      <input
+                        type="date"
+                        value={form.dueDate}
+                        onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+                        className={formInput}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        PR / Staging Link
+                      </label>
+                      <input
+                        type="url"
+                        value={form.referenceLink}
+                        onChange={(e) => setForm({ ...form, referenceLink: e.target.value })}
+                        placeholder="https://github.com/..."
+                        className={formInput}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                        Blockers / Dependencies
+                      </label>
+                      <input
+                        type="text"
+                        value={form.blockers}
+                        onChange={(e) => setForm({ ...form, blockers: e.target.value })}
+                        placeholder="Waiting for API key, server access, review..."
+                        className={formInput}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Pending / Remaining Work
-                </label>
-                <textarea
-                  rows={2}
-                  value={form.pendingWork}
-                  onChange={(e) => setForm({ ...form, pendingWork: e.target.value })}
-                  placeholder="List remaining modules, pending testing, or next-day tasks (leave blank if fully completed)..."
-                  className={formTextarea}
-                />
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Blockers / Dependencies
-                  </label>
-                  <input
-                    type="text"
-                    value={form.blockers}
-                    onChange={(e) => setForm({ ...form, blockers: e.target.value })}
-                    placeholder="Waiting for API key, client feedback, server access..."
-                    className={formInput}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    GitHub PR / Commit / Staging Link
-                  </label>
-                  <input
-                    type="url"
-                    value={form.referenceLink}
-                    onChange={(e) => setForm({ ...form, referenceLink: e.target.value })}
-                    placeholder="https://github.com/..."
-                    className={formInput}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Remarks / Additional Notes
-                </label>
-                <input
-                  type="text"
-                  value={form.remarks}
-                  onChange={(e) => setForm({ ...form, remarks: e.target.value })}
-                  placeholder="Optional deployment or QA notes"
-                  className={formInput}
-                />
-              </div>
-
-              <div className="flex justify-end gap-2.5 pt-2">
+              <div className="flex justify-end gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
@@ -1138,7 +1166,7 @@ function DeveloperDashboardInner() {
                   Cancel
                 </button>
                 <button type="submit" disabled={saving} className={btnPrimary}>
-                  {saving ? "Saving..." : editingItem ? "Update Work Log" : "Submit Work"}
+                  {saving ? "Saving..." : editingItem ? "Save Changes" : "Submit Work"}
                 </button>
               </div>
             </form>

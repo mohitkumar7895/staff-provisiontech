@@ -140,8 +140,8 @@ function isItemVisibleForTrack(
   if (isDev) {
     return !SALES_RESTRICTED_FOR_DEV_PATHS.has(href);
   }
-  // Non-developer Employee (Sales) does not see Developer Dashboard; Sales TL can see Developer Dashboard only if needed? Hide from Sales Employee.
-  if (role === "Employee" && href === "/developer/dashboard") {
+  // Non-developer (Sales) does not see Developer Dashboard
+  if (href === "/developer/dashboard") {
     return false;
   }
   return true;

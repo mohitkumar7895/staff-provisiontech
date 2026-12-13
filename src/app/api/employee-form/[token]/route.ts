@@ -1,67 +1,64 @@
 import { NextResponse } from "next/server";
-import connectDB, { getDatabaseIssue, executeSql } from "@/lib/mysql";
+import connectDB, { getDatabaseIssue, executeSql, queryRows } from "@/lib/mysql";
 import { employeeSchema } from "@/lib/employeeSchema";
 import { readEmployeeValuesFromFormData } from "@/lib/employeePayload";
 import { saveUploadedFile } from "@/utils/upload";
 import { mapEmployee } from "@/lib/employeeMapper";
 import Employee from "@/models/Employee";
 
-export async function GET(req: Request, { params }: { params: Promise<{ token: string }> }) {
-  try {
-    const pool = await connectDB();
+type EmployeeFormLinkRow = {
+  id: string;
+  token: string;
+  status: string;
+  expires_at: string | Date | null;
+};
 
-    // Ensure table exists
-    await executeSql(`
-      CREATE TABLE IF NOT EXISTS \`employee_form_links\` (
-        \`id\` VARCHAR(64) NOT NULL,
-        \`token\` VARCHAR(128) NOT NULL,
-        \`created_by\` VARCHAR(64) NOT NULL,
-        \`created_by_name\` VARCHAR(255) NOT NULL DEFAULT '',
-        \`created_by_email\` VARCHAR(191) NOT NULL DEFAULT '',
-        \`status\` VARCHAR(50) NOT NULL DEFAULT 'active',
-        \`employee_id\` VARCHAR(64) NULL DEFAULT NULL,
-        \`used_at\` DATETIME(3) NULL DEFAULT NULL,
-        \`expires_at\` DATETIME(3) NULL DEFAULT NULL,
-        \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-        \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-        PRIMARY KEY (\`id\`),
-        UNIQUE KEY \`uq_employee_form_links_token\` (\`token\`),
-        KEY \`idx_employee_form_links_status\` (\`status\`),
-        KEY \`idx_employee_form_links_created_by\` (\`created_by\`)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-    `);
+const CREATE_FORM_LINKS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS \`employee_form_links\` (
+    \`id\` VARCHAR(64) NOT NULL,
+    \`token\` VARCHAR(128) NOT NULL,
+    \`created_by\` VARCHAR(64) NOT NULL,
+    \`created_by_name\` VARCHAR(255) NOT NULL DEFAULT '',
+    \`created_by_email\` VARCHAR(191) NOT NULL DEFAULT '',
+    \`status\` VARCHAR(50) NOT NULL DEFAULT 'active',
+    \`employee_id\` VARCHAR(64) NULL DEFAULT NULL,
+    \`used_at\` DATETIME(3) NULL DEFAULT NULL,
+    \`expires_at\` DATETIME(3) NULL DEFAULT NULL,
+    \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (\`id\`),
+    UNIQUE KEY \`uq_employee_form_links_token\` (\`token\`),
+    KEY \`idx_employee_form_links_status\` (\`status\`),
+    KEY \`idx_employee_form_links_created_by\` (\`created_by\`)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+`;
+
+export async function GET(_req: Request, { params }: { params: Promise<{ token: string }> }) {
+  try {
+    await connectDB();
+    await executeSql(CREATE_FORM_LINKS_TABLE_SQL);
 
     const { token } = await params;
-
-    console.log("Validating token:", token);
-
-    const rows = await pool.query(
-      "SELECT * FROM `employee_form_links` WHERE `token` = ?",
-      [token]
+    const rows = await queryRows<EmployeeFormLinkRow>(
+      "SELECT * FROM `employee_form_links` WHERE `token` = ? LIMIT 1",
+      [token],
     );
 
-    console.log("Query result:", rows);
-
-    const link = (rows as any[])[0];
+    const link = rows[0];
     if (!link) {
-      console.log("Link not found in database");
       return NextResponse.json({ valid: false, error: "Invalid link" }, { status: 404 });
     }
 
     if (link.status !== "active") {
-      console.log("Link status not active:", link.status);
       return NextResponse.json({ valid: false, error: "Link already used" }, { status: 400 });
     }
 
     if (link.expires_at && new Date(link.expires_at) < new Date()) {
-      console.log("Link expired:", link.expires_at);
       return NextResponse.json({ valid: false, error: "Link expired" }, { status: 400 });
     }
 
-    console.log("Token is valid");
     return NextResponse.json({ valid: true });
   } catch (error) {
-    console.error("Token validation error:", error);
     const issue = getDatabaseIssue(error);
     return NextResponse.json({ valid: false, error: issue.message }, { status: issue.status });
   }
@@ -69,37 +66,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
 
 export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
   try {
-    const pool = await connectDB();
-
-    // Ensure table exists
-    await executeSql(`
-      CREATE TABLE IF NOT EXISTS \`employee_form_links\` (
-        \`id\` VARCHAR(64) NOT NULL,
-        \`token\` VARCHAR(128) NOT NULL,
-        \`created_by\` VARCHAR(64) NOT NULL,
-        \`created_by_name\` VARCHAR(255) NOT NULL DEFAULT '',
-        \`created_by_email\` VARCHAR(191) NOT NULL DEFAULT '',
-        \`status\` VARCHAR(50) NOT NULL DEFAULT 'active',
-        \`employee_id\` VARCHAR(64) NULL DEFAULT NULL,
-        \`used_at\` DATETIME(3) NULL DEFAULT NULL,
-        \`expires_at\` DATETIME(3) NULL DEFAULT NULL,
-        \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-        \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-        PRIMARY KEY (\`id\`),
-        UNIQUE KEY \`uq_employee_form_links_token\` (\`token\`),
-        KEY \`idx_employee_form_links_status\` (\`status\`),
-        KEY \`idx_employee_form_links_created_by\` (\`created_by\`)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-    `);
+    await connectDB();
+    await executeSql(CREATE_FORM_LINKS_TABLE_SQL);
 
     const { token } = await params;
-
-    const rows = await pool.query(
-      "SELECT * FROM `employee_form_links` WHERE `token` = ?",
-      [token]
+    const rows = await queryRows<EmployeeFormLinkRow>(
+      "SELECT * FROM `employee_form_links` WHERE `token` = ? LIMIT 1",
+      [token],
     );
 
-    const link = (rows as any[])[0];
+    const link = rows[0];
     if (!link) {
       return NextResponse.json({ error: "Invalid link" }, { status: 404 });
     }
@@ -115,8 +91,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const formData = await req.formData();
     const parsed = employeeSchema.safeParse(readEmployeeValuesFromFormData(formData));
     if (!parsed.success) {
+      const flat = parsed.error.flatten().fieldErrors;
+      const firstIssue = parsed.error.issues[0]?.message || "Validation failed";
       return NextResponse.json(
-        { error: "Validation failed", fields: parsed.error.flatten().fieldErrors },
+        { error: firstIssue, fields: flat },
         { status: 400 },
       );
     }

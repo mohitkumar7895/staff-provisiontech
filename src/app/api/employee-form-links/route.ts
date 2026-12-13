@@ -1,7 +1,28 @@
 import { NextResponse } from "next/server";
-import connectDB, { getDatabaseIssue, executeSql, generateId } from "@/lib/mysql";
+import connectDB, { getDatabaseIssue, executeSql, generateId, queryRows } from "@/lib/mysql";
 import { getAuthFromCookies } from "@/lib/auth";
 import { randomBytes } from "crypto";
+
+type EmployeeFormLinkRow = {
+  id: string;
+  token: string;
+  status: string;
+  created_by_name: string;
+  created_by_email: string;
+  used_at: string | Date | null;
+  expires_at: string | Date | null;
+  created_at: string | Date;
+};
+
+function resolveBaseUrl(req: Request): string {
+  const configured = (process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  if (configured) return configured;
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
+  const proto = req.headers.get("x-forwarded-proto") || (host?.includes("localhost") ? "http" : "https");
+  return host ? `${proto}://${host}` : "http://localhost:3000";
+}
 
 export async function POST(req: Request) {
   try {
@@ -10,7 +31,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const pool = await connectDB();
+    await connectDB();
 
     const body = await req.json();
     const { expiresInHours = 24 } = body;
@@ -45,20 +66,13 @@ export async function POST(req: Request) {
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + expiresInHours);
 
-    console.log("Generating link with token:", token);
-    console.log("Auth user:", auth.userId, auth.name, auth.email);
-
     await executeSql(
       `INSERT INTO \`employee_form_links\` (\`id\`, \`token\`, \`created_by\`, \`created_by_name\`, \`created_by_email\`, \`status\`, \`expires_at\`) VALUES (?, ?, ?, ?, ?, 'active', ?)`,
       [id, token, auth.userId, auth.name, auth.email, expiresAt]
     );
 
-    console.log("Link inserted into database");
-
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || (req.headers.get("host") ? `https://${req.headers.get("host")}` : "http://localhost:3000");
+    const baseUrl = resolveBaseUrl(req);
     const formUrl = `${baseUrl}/employee-form/${token}`;
-
-    console.log("Generated form URL:", formUrl);
 
     return NextResponse.json({
       id,
@@ -67,7 +81,6 @@ export async function POST(req: Request) {
       expiresAt,
     });
   } catch (error) {
-    console.error("Error generating link:", error);
     const issue = getDatabaseIssue(error);
     return NextResponse.json({ error: issue.message }, { status: issue.status });
   }
@@ -80,25 +93,26 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const pool = await connectDB();
+    await connectDB();
 
     const url = new URL(req.url || "", "http://localhost");
     const status = url.searchParams.get("status") || "all";
 
-    let query = "SELECT * FROM `employee_form_links` ORDER BY `created_at` DESC";
-    const params: any[] = [];
+    let query = "SELECT * FROM `employee_form_links`";
+    const params: string[] = [];
 
     if (status !== "all") {
       query += " WHERE `status` = ?";
       params.push(status);
     }
 
-    const rows = await pool.query(query, params);
+    query += " ORDER BY `created_at` DESC";
 
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+    const rows = await queryRows<EmployeeFormLinkRow>(query, params);
+    const baseUrl = resolveBaseUrl(req);
 
     return NextResponse.json({
-      items: (rows as any[]).map((row) => ({
+      items: rows.map((row) => ({
         id: row.id,
         token: row.token,
         formUrl: `${baseUrl}/employee-form/${row.token}`,

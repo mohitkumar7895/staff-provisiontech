@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { ConfirmDialog } from "@/components/modules/ConfirmDialog";
 import { TableSkeleton } from "@/components/SkeletonLoader";
 import { fetchJsonCached, getCachedJson, invalidateCachedUrl } from "@/lib/clientDataCache";
+import { isDeveloperDesignation } from "@/lib/employeeTrack";
 
 type EmployeeResponse = { items?: Employee[]; error?: string };
 
@@ -226,12 +227,21 @@ export default function EmployeesPage() {
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex gap-2 flex-wrap">
-                        <Link
-                          href={`/sales/dashboard?employeeId=${item._id}`}
-                          className="rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-600/50 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50 transition-colors"
-                        >
-                          Sales Dashboard
-                        </Link>
+                        {isDeveloperDesignation(item.designation) ? (
+                          <Link
+                            href={`/developer/dashboard?employeeId=${item._id}`}
+                            className="rounded-md border border-cyan-300 bg-cyan-50 px-2 py-1 text-xs font-semibold text-cyan-700 hover:bg-cyan-100 dark:border-cyan-600/50 dark:bg-cyan-950/30 dark:text-cyan-300 dark:hover:bg-cyan-950/50 transition-colors"
+                          >
+                            Dev Dashboard
+                          </Link>
+                        ) : (
+                          <Link
+                            href={`/sales/dashboard?employeeId=${item._id}`}
+                            className="rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-600/50 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50 transition-colors"
+                          >
+                            Sales Dashboard
+                          </Link>
+                        )}
                         <Link
                           href={`/employee-dashboard?employeeId=${item._id}`}
                           className="rounded-md border border-indigo-300 bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-600/50 dark:bg-indigo-950/30 dark:text-indigo-300 dark:hover:bg-indigo-950/50 transition-colors"

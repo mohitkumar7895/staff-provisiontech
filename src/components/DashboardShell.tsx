@@ -44,6 +44,7 @@ function DashboardShellInner({
     <AppShell
       initialTheme={initialTheme}
       userRole={user?.role}
+      userDesignation={user?.designation}
       chatOnly={user?.chatOnly}
       companyName={branding.companyName}
       companyLogo={branding.companyLogo}

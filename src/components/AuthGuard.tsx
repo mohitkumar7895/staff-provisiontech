@@ -88,8 +88,8 @@ export const AuthGuard = memo(function AuthGuard({ children }: { children: React
       return;
     }
 
-    if (!isPathAllowedForRole(pathname, user.role)) {
-      router.replace(defaultRouteForRole(user.role));
+    if (!isPathAllowedForRole(pathname, user.role, user.designation)) {
+      router.replace(defaultRouteForRole(user.role, user.designation));
     }
   }, [isAuthRoute, loading, pathname, reconnecting, refresh, router, user]);
 

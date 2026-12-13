@@ -1,4 +1,5 @@
 import { MEETING_TABLE_DDLS } from "@/lib/meetings/ddl";
+import { DEVELOPER_TABLE_DDLS } from "@/lib/developer/ddl";
 
 /**
  * Complete MySQL / MariaDB DDL for all tables in the `staff` database.
@@ -1096,4 +1097,5 @@ export const MYSQL_TABLE_DDLS: string[] = [
     KEY \`idx_chat_messages_sender\` (\`sender_id\`)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
   ...MEETING_TABLE_DDLS,
+  ...DEVELOPER_TABLE_DDLS,
 ];

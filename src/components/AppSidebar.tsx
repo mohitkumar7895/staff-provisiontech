@@ -32,6 +32,7 @@ const kindClass: Record<NonNullable<NavItem["kind"]>, string> = {
 type Props = {
   initialTheme: "light" | "dark";
   userRole?: AccessRole;
+  userDesignation?: string;
   chatOnly?: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -142,6 +143,7 @@ function CollapsibleSection({
 export const AppSidebar = memo(function AppSidebar({
   initialTheme,
   userRole,
+  userDesignation,
   chatOnly,
   mobileOpen,
   onCloseMobile,
@@ -150,12 +152,12 @@ export const AppSidebar = memo(function AppSidebar({
 }: Props) {
   const pathname = usePathname();
   const sections = useMemo(() => {
-    const visible = getVisibleSections(userRole);
+    const visible = getVisibleSections(userRole, userDesignation);
     if (!chatOnly) return visible;
     return visible
       .map((s) => ({ ...s, items: s.items.filter((i) => i.href === "/chat") }))
       .filter((s) => s.items.length > 0);
-  }, [chatOnly, userRole]);
+  }, [chatOnly, userRole, userDesignation]);
 
   return (
     <>

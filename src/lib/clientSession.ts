@@ -5,6 +5,7 @@ export type SessionUser = {
   email: string;
   role: AccessRole;
   name?: string;
+  designation?: string;
   sessionId?: string;
   chatOnly?: boolean;
 };

@@ -4,6 +4,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { AuthGuard } from "@/components/AuthGuard";
 import { getCompanySettings } from "@/lib/companySettings";
 import { getAuthFromCookies } from "@/lib/auth";
+import { queryRows } from "@/lib/mysql";
 import type { SessionUser } from "@/lib/clientSession";
 
 export default async function DashboardLayout({
@@ -18,12 +19,28 @@ export default async function DashboardLayout({
   const themeCookie = cookieStore.get("ems-theme")?.value;
   const initialTheme = themeCookie === "dark" || themeCookie === "light" ? themeCookie : "light";
 
+  let resolvedDesignation = authPayload?.designation || "";
+  if (authPayload && !resolvedDesignation && (authPayload.role === "Employee" || authPayload.role === "TL")) {
+    try {
+      const empRows = await queryRows<{ designation: string }>(
+        "SELECT designation FROM employees WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1",
+        [authPayload.userId, authPayload.email],
+      );
+      if (empRows[0]?.designation) {
+        resolvedDesignation = String(empRows[0].designation);
+      }
+    } catch {
+      // ignore lookup failure
+    }
+  }
+
   const initialUser: SessionUser | null = authPayload
     ? {
         id: authPayload.userId,
         email: authPayload.email,
         role: authPayload.role,
         name: authPayload.name,
+        designation: resolvedDesignation,
         sessionId: authPayload.sessionId,
         chatOnly: Boolean(authPayload.chatOnly),
       }

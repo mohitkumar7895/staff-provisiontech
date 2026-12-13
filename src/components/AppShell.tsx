@@ -8,6 +8,7 @@ import type { AccessRole } from "@/types/employee";
 type Props = {
   initialTheme: "light" | "dark";
   userRole?: AccessRole;
+  userDesignation?: string;
   chatOnly?: boolean;
   children: React.ReactNode;
   companyName?: string;
@@ -17,6 +18,7 @@ type Props = {
 export const AppShell = memo(function AppShell({
   initialTheme,
   userRole,
+  userDesignation,
   chatOnly,
   children,
   companyName,
@@ -66,6 +68,7 @@ export const AppShell = memo(function AppShell({
       <AppSidebar
         initialTheme={initialTheme}
         userRole={userRole}
+        userDesignation={userDesignation}
         chatOnly={chatOnly}
         mobileOpen={mobileOpen}
         onCloseMobile={handleCloseMobile}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
+import { isDeveloperDesignation } from "@/lib/employeeTrack";
 import { fetchJsonCached, getCachedJson, invalidateCachedUrl } from "@/lib/clientDataCache";
 import { Breadcrumb } from "@/components/modules/Breadcrumb";
 import {
@@ -171,13 +172,15 @@ export default function EmployeeDashboardPage() {
   const completed = tasks.filter((task) => task.status === "Completed").length;
   const activeEmployeeName = employees.find((e) => e._id === employeeId)?.name;
 
+  const isDeveloper = isDeveloperDesignation(user?.designation);
+
   return (
     <div className="min-h-screen overflow-x-hidden px-3 py-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl space-y-5 sm:space-y-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Breadcrumb
             items={[
-              { label: "Dashboard", href: "/employee-dashboard" },
+              { label: "Dashboard", href: isDeveloper ? "/developer/dashboard" : "/employee-dashboard" },
               { label: employeeId ? "Employee Dashboard" : "My Dashboard" },
             ]}
           />
@@ -206,42 +209,69 @@ export default function EmployeeDashboardPage() {
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-widest text-cyan-600 dark:text-cyan-400">
-                Employee Portal
+                {isDeveloper ? "Developer & IT Portal" : "Employee Portal"}
               </p>
               <h1 className="mt-1.5 break-words text-xl font-bold text-slate-900 dark:text-white sm:text-2xl">
                 {employeeId ? `${activeEmployeeName || "Employee"}'s Dashboard` : "My Dashboard"}
               </h1>
               <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-                Track assigned tasks, update work progress, and manage your sales leads, customers, and payments.
+                {isDeveloper
+                  ? "Track assigned tasks, submit daily work updates, and maintain pending/completed items."
+                  : "Track assigned tasks, update work progress, and manage your sales leads, customers, and payments."}
               </p>
             </div>
 
             {!employeeId && (
               <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:shrink-0">
-                <Link
-                  href="/sales/dashboard"
-                  className={`${btnPrimary} w-full justify-center text-center sm:w-auto`}
-                >
-                  Sales Dashboard
-                </Link>
-                <Link
-                  href="/sales/leads"
-                  className={`${btnSecondary} w-full justify-center text-center sm:w-auto`}
-                >
-                  Sales Leads
-                </Link>
-                <Link
-                  href="/clients"
-                  className={`${btnSecondary} w-full justify-center text-center sm:w-auto`}
-                >
-                  Customers
-                </Link>
-                <Link
-                  href="/payments"
-                  className={`${btnSecondary} w-full justify-center text-center sm:w-auto`}
-                >
-                  Payments
-                </Link>
+                {isDeveloper ? (
+                  <>
+                    <Link
+                      href="/developer/dashboard"
+                      className={`${btnPrimary} w-full justify-center text-center sm:w-auto`}
+                    >
+                      Developer Dashboard
+                    </Link>
+                    <Link
+                      href="/meetings"
+                      className={`${btnSecondary} w-full justify-center text-center sm:w-auto`}
+                    >
+                      Meetings
+                    </Link>
+                    <Link
+                      href="/chat"
+                      className={`${btnSecondary} w-full justify-center text-center sm:w-auto`}
+                    >
+                      Team Chat
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      href="/sales/dashboard"
+                      className={`${btnPrimary} w-full justify-center text-center sm:w-auto`}
+                    >
+                      Sales Dashboard
+                    </Link>
+                    <Link
+                      href="/sales/leads"
+                      className={`${btnSecondary} w-full justify-center text-center sm:w-auto`}
+                    >
+                      Sales Leads
+                    </Link>
+                    <Link
+                      href="/clients"
+                      className={`${btnSecondary} w-full justify-center text-center sm:w-auto`}
+                    >
+                      Customers
+                    </Link>
+                    <Link
+                      href="/payments"
+                      className={`${btnSecondary} w-full justify-center text-center sm:w-auto`}
+                    >
+                      Payments
+                    </Link>
+                  </>
+                )}
               </div>
             )}
           </div>

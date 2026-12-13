@@ -1,4 +1,5 @@
 import type { AccessRole } from "@/types/employee";
+import { isDeveloperDesignation } from "@/lib/employeeTrack";
 
 export type NavItem = {
   href: string;
@@ -28,6 +29,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/meetings", label: "Meetings", description: "Video calls, links & recordings", kind: "Flow", roles: ["Admin", "HR", "TL", "Employee"] },
       { href: "/admin/meetings", label: "Meeting Management", description: "All meetings, recordings & reports", kind: "Tool", roles: ["Admin", "HR"] },
       { href: "/sales/dashboard", label: "Sales Dashboard", description: "Sales, payments & prize progress", kind: "Tool", roles: ["Admin", "HR", "TL", "Employee"] },
+      { href: "/developer/dashboard", label: "Developer Dashboard", description: "Daily work logs, completed & pending work", kind: "Tool", roles: ["Admin", "HR", "TL", "Employee"] },
       { href: "/employee-dashboard", label: "My Tasks", description: "Assigned tasks & updates", kind: "Flow", roles: ["Employee"] },
       { href: "/tl-dashboard", label: "TL Dashboard", description: "My team, tasks & progress", kind: "Flow", roles: ["TL"] },
     ],
@@ -120,11 +122,43 @@ export const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
-export function getVisibleSections(role: AccessRole | undefined): NavSection[] {
+const SALES_RESTRICTED_FOR_DEV_PATHS = new Set([
+  "/sales/dashboard",
+  "/sales/leads",
+  "/clients",
+  "/payments",
+  "/sales/prizes",
+]);
+
+function isItemVisibleForTrack(
+  href: string,
+  role: AccessRole,
+  designation?: string | null,
+): boolean {
+  if (role === "Admin" || role === "HR") return true;
+  const isDev = isDeveloperDesignation(designation);
+  if (isDev) {
+    return !SALES_RESTRICTED_FOR_DEV_PATHS.has(href);
+  }
+  // Non-developer Employee (Sales) does not see Developer Dashboard; Sales TL can see Developer Dashboard only if needed? Hide from Sales Employee.
+  if (role === "Employee" && href === "/developer/dashboard") {
+    return false;
+  }
+  return true;
+}
+
+export function getVisibleSections(
+  role: AccessRole | undefined,
+  designation?: string | null,
+): NavSection[] {
   if (!role) return [];
   return NAV_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter((item) => item.roles.includes(role)),
+    items: section.items.filter(
+      (item) =>
+        item.roles.includes(role) &&
+        isItemVisibleForTrack(item.href, role, designation),
+    ),
   })).filter((section) => section.roles.includes(role) && section.items.length > 0);
 }
 
@@ -133,31 +167,41 @@ export function isNavActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-const rolePrefixCache = new Map<AccessRole, string[]>();
-
-export function getRoleAllowedPrefixes(role: AccessRole): string[] {
-  const cached = rolePrefixCache.get(role);
-  if (cached) return cached;
+export function getRoleAllowedPrefixes(
+  role: AccessRole,
+  designation?: string | null,
+): string[] {
   const prefixes = new Set<string>();
   for (const section of NAV_SECTIONS) {
     for (const item of section.items) {
-      if (item.roles.includes(role)) prefixes.add(item.href);
+      if (
+        item.roles.includes(role) &&
+        isItemVisibleForTrack(item.href, role, designation)
+      ) {
+        prefixes.add(item.href);
+      }
     }
   }
-  const list = Array.from(prefixes);
-  rolePrefixCache.set(role, list);
-  return list;
+  return Array.from(prefixes);
 }
 
-export function isPathAllowedForRole(pathname: string, role: AccessRole): boolean {
-  return getRoleAllowedPrefixes(role).some(
+export function isPathAllowedForRole(
+  pathname: string,
+  role: AccessRole,
+  designation?: string | null,
+): boolean {
+  return getRoleAllowedPrefixes(role, designation).some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
 
-export function defaultRouteForRole(role: AccessRole): string {
-  if (role === "Employee") return "/sales/dashboard";
-  if (role === "TL") return "/tl-dashboard";
+export function defaultRouteForRole(
+  role: AccessRole,
+  designation?: string | null,
+): string {
+  const isDev = isDeveloperDesignation(designation);
+  if (role === "Employee") return isDev ? "/developer/dashboard" : "/sales/dashboard";
+  if (role === "TL") return isDev ? "/developer/dashboard" : "/tl-dashboard";
   return "/dashboard";
 }
 
@@ -184,6 +228,7 @@ export const MODULE_REGISTRY = {
   tasks: { route: "/tasks", api: "/api/tasks", title: "Tasks", section: "Projects & Delivery" },
   payments: { route: "/payments", api: "/api/payments", title: "Customer Payments", section: "Sales & Customers" },
   salesDashboard: { route: "/sales/dashboard", api: "/api/sales/performance", title: "Sales Dashboard", section: "Sales & Customers" },
+  developerDashboard: { route: "/developer/dashboard", api: "/api/developer/work-logs", title: "Developer Dashboard", section: "Overview" },
   salesPrizes: { route: "/sales/prizes", api: "/api/sales/prizes", title: "Sales Prizes", section: "Sales & Customers" },
   paymentLedger: { route: "/payment-ledger", api: "/api/payment-ledger", title: "Payment Summary", section: "Finance" },
   staffExpenses: { route: "/staff-expenses", api: "/api/staff-expenses", title: "Staff Expenses", section: "Finance" },

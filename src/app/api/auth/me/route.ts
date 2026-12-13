@@ -55,11 +55,27 @@ export async function GET() {
     }
   }
 
+  let liveDesignation = cookieUser.designation || "";
+  if (!liveDesignation && (cookieUser.role === "Employee" || cookieUser.role === "TL")) {
+    try {
+      const empRows = await queryRows<{ designation: string }>(
+        "SELECT designation FROM employees WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1",
+        [cookieUser.userId, cookieUser.email],
+      );
+      if (empRows[0]?.designation) {
+        liveDesignation = String(empRows[0].designation);
+      }
+    } catch {
+      // ignore fallback error
+    }
+  }
+
   const user = {
     id: cookieUser.userId,
     email: cookieUser.email,
     role: cookieUser.role,
     name: cookieUser.name,
+    designation: liveDesignation,
     sessionId: cookieUser.sessionId,
     chatOnly: liveChatOnly,
   };

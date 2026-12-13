@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import connectDB from "@/lib/mysql";
 import { getAuthCookieName, signAuthToken } from "@/lib/auth";
 import { handleApiError } from "@/lib/apiResponse";
+import { isDeveloperDesignation } from "@/lib/employeeTrack";
 import Employee from "@/models/Employee";
 import LoginSession from "@/models/LoginSession";
 
@@ -55,11 +56,15 @@ export async function POST(req: Request) {
       userAgent: req.headers.get("user-agent") || "",
     });
 
+    const designation = String(employee.designation || "").trim();
+    const isDeveloper = isDeveloperDesignation(designation);
+
     const token = signAuthToken({
       userId: String(employee._id),
       email: employee.email,
       role,
       name: employee.employeeName,
+      designation,
       sessionId: String(session._id),
     });
 
@@ -67,8 +72,12 @@ export async function POST(req: Request) {
       role === "Admin" || role === "HR"
         ? "/dashboard"
         : role === "TL"
-          ? "/tl-dashboard"
-          : "/sales/dashboard";
+          ? isDeveloper
+            ? "/developer/dashboard"
+            : "/tl-dashboard"
+          : isDeveloper
+            ? "/developer/dashboard"
+            : "/sales/dashboard";
     const res = NextResponse.json({
       ok: true,
       redirectTo,
@@ -77,6 +86,7 @@ export async function POST(req: Request) {
         email: employee.email,
         role,
         name: employee.employeeName,
+        designation,
       },
     });
 

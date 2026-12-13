@@ -22,12 +22,12 @@ export default async function DashboardLayout({
   let resolvedDesignation = authPayload?.designation || "";
   if (authPayload && !resolvedDesignation && (authPayload.role === "Employee" || authPayload.role === "TL")) {
     try {
-      const empRows = await queryRows<{ designation: string }>(
-        "SELECT designation FROM employees WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1",
+      const empRows = await queryRows<{ designation: string; role: string }>(
+        "SELECT designation, role FROM employees WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1",
         [authPayload.userId, authPayload.email],
       );
-      if (empRows[0]?.designation) {
-        resolvedDesignation = String(empRows[0].designation);
+      if (empRows[0]) {
+        resolvedDesignation = String(empRows[0].designation || empRows[0].role || "");
       }
     } catch {
       // ignore lookup failure

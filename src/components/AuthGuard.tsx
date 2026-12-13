@@ -109,7 +109,7 @@ export const AuthGuard = memo(function AuthGuard({ children }: { children: React
     return <ContentSpinner />;
   }
 
-  if (!isPathAllowedForRole(pathname, user.role)) {
+  if (!isPathAllowedForRole(pathname, user.role, user.designation)) {
     return <ContentSpinner />;
   }
 

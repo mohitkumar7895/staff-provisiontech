@@ -28,7 +28,7 @@ export async function POST(req: Request) {
       mobileNumber: mobileCandidates.length > 1 ? { $in: mobileCandidates } : rawMobile,
       accessRole: { $in: ["Employee", "TL", "HR", "Admin"] },
     })
-      .select("_id employeeName email mobileNumber accessRole designation")
+      .select("_id employeeName email mobileNumber accessRole designation role")
       .lean();
 
     if (!employee) {
@@ -56,7 +56,7 @@ export async function POST(req: Request) {
       userAgent: req.headers.get("user-agent") || "",
     });
 
-    const designation = String(employee.designation || "").trim();
+    const designation = String(employee.designation || employee.role || "").trim();
     const isDeveloper = isDeveloperDesignation(designation);
 
     const token = signAuthToken({

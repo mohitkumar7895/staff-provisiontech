@@ -316,7 +316,12 @@ export async function GET(request: Request) {
         WHERE ${baseWhereSql}`,
         [todayIso, todayIso, ...baseParams],
       ),
-      Project.find({ deletedAt: null }).select("_id name status").sort({ name: 1 }).limit(100).lean(),
+      Project.find({ deletedAt: null })
+        .select("_id name status")
+        .sort({ name: 1 })
+        .limit(100)
+        .lean()
+        .catch(() => []),
       Task.find({
         deletedAt: null,
         ...(scopedEmployeeId ? { assignedStaffIds: scopedEmployeeId } : {}),
@@ -324,7 +329,8 @@ export async function GET(request: Request) {
         .select("_id title description status priority progress dueDate estimatedTime actualTime employeeRemark")
         .sort({ dueDate: 1 })
         .limit(50)
-        .lean(),
+        .lean()
+        .catch(() => []),
     ]);
 
     const total = Number(countRows[0]?.total || 0);

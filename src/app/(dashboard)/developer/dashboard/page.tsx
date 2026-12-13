@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import toast from "react-hot-toast";
@@ -128,7 +128,7 @@ function isSafeHttpUrl(url: string): boolean {
   return /^https?:\/\//i.test(url.trim());
 }
 
-export default function DeveloperDashboardPage() {
+function DeveloperDashboardInner() {
   const { user } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1156,5 +1156,19 @@ export default function DeveloperDashboardPage() {
         onCancel={() => setDeleteTarget(null)}
       />
     </div>
+  );
+}
+
+export default function DeveloperDashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[40vh] items-center justify-center">
+          <div className="size-8 animate-spin rounded-full border-2 border-cyan-600 border-t-transparent" />
+        </div>
+      }
+    >
+      <DeveloperDashboardInner />
+    </Suspense>
   );
 }

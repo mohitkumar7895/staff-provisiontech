@@ -58,12 +58,12 @@ export async function GET() {
   let liveDesignation = cookieUser.designation || "";
   if (!liveDesignation && (cookieUser.role === "Employee" || cookieUser.role === "TL")) {
     try {
-      const empRows = await queryRows<{ designation: string }>(
-        "SELECT designation FROM employees WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1",
+      const empRows = await queryRows<{ designation: string; role: string }>(
+        "SELECT designation, role FROM employees WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1",
         [cookieUser.userId, cookieUser.email],
       );
-      if (empRows[0]?.designation) {
-        liveDesignation = String(empRows[0].designation);
+      if (empRows[0]) {
+        liveDesignation = String(empRows[0].designation || empRows[0].role || "");
       }
     } catch {
       // ignore fallback error

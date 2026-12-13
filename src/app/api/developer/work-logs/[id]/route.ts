@@ -59,8 +59,11 @@ export async function PATCH(
     if (!existing) return jsonError("Work log not found", 404);
 
     const isAdminOrHR = auth.user.role === "Admin" || auth.user.role === "HR";
-    if (!isAdminOrHR && existing.employee_id !== auth.user.userId) {
-      return jsonError("Forbidden: you can only update your own work logs", 403);
+    if (!isAdminOrHR) {
+      return jsonError(
+        "Submitted work logs cannot be edited by employees. Please submit a new follow-up update instead.",
+        403,
+      );
     }
 
     const updates: string[] = [];
@@ -174,8 +177,8 @@ export async function DELETE(
     if (!existing) return jsonError("Work log not found", 404);
 
     const isAdminOrHR = auth.user.role === "Admin" || auth.user.role === "HR";
-    if (!isAdminOrHR && existing.employee_id !== auth.user.userId) {
-      return jsonError("Forbidden: you can only delete your own work logs", 403);
+    if (!isAdminOrHR) {
+      return jsonError("Submitted work logs cannot be deleted by employees.", 403);
     }
 
     await executeSql(
